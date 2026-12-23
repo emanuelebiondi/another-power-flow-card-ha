@@ -5,12 +5,12 @@ import {
   CARD_TAG,
   CARD_VERSION,
   EDITOR_TAG,
-  FLOW_SEGMENTS,
   HOME_MIX_TRACK_WIDTH,
-  SVG_VIEWBOX,
+  SVG_WIDTH,
 } from './constants';
 import './editor';
 import {
+  buildLayoutPlan,
   computeFlowState,
   normalizeConfig,
   pillRectAtPhase,
@@ -20,7 +20,9 @@ import {
 import { renderMdiIcon } from './icons';
 import type {
   AnotherPowerFlowCardConfig,
+  CardBoxGeometry,
   ComputedFlowState,
+  ComputedIndividualLoad,
   FlowPalette,
   FlowSegmentGeometry,
   FlowSegmentKey,
@@ -49,13 +51,17 @@ export class AnotherPowerFlowCardHa extends LitElement {
   @state() private _normalizedConfig: NormalizedConfig = normalizeConfig(undefined);
   @state() private _prefersDark = true;
 
-  private readonly _phases: Record<FlowSegmentKey, number> = FLOW_SEGMENTS.reduce(
-    (acc, seg) => {
-      acc[seg.key] = seg.initialPhase;
-      return acc;
-    },
-    {} as Record<FlowSegmentKey, number>,
-  );
+  private readonly _phases: Record<FlowSegmentKey, number> = {
+    pv_home: 0.65,
+    pv_grid: 0.72,
+    pv_batt: 0.5,
+    grid_home: 0.3,
+    grid_batt: 0.35,
+    batt_home: 0.7,
+    home_losses: 0.5,
+    home_extra_0: 0.45,
+    home_extra_1: 0.55,
+  };
 
   private _pillElements = new Map<FlowSegmentKey, SVGRectElement>();
   private _latestFlow: ComputedFlowState = computeFlowState(
@@ -63,6 +69,7 @@ export class AnotherPowerFlowCardHa extends LitElement {
     this._normalizedConfig,
     resolvePalette(undefined, this._normalizedConfig, true),
   );
+  private _latestSegments: FlowSegmentGeometry[] = [];
   private _rafId: number | null = null;
   private _lastFrameMs: number | null = null;
   private _colorSchemeQuery: MediaQueryList | null = null;
@@ -93,15 +100,17 @@ export class AnotherPowerFlowCardHa extends LitElement {
   }
 
   public getCardSize(): number {
-    return 7;
+    return this._latestFlow.extraLoads.length > 0 && this._normalizedConfig.show_battery ? 9 : 7;
   }
 
   public getGridOptions() {
+    const hasExtraRow =
+      this._latestFlow.extraLoads.length > 0 && this._normalizedConfig.show_battery;
     return {
       columns: 12,
       min_columns: 6,
-      rows: 7,
-      min_rows: 5,
+      rows: hasExtraRow ? 9 : 7,
+      min_rows: hasExtraRow ? 6 : 5,
     };
   }
 
@@ -152,7 +161,7 @@ export class AnotherPowerFlowCardHa extends LitElement {
 
   private _cachePillElements(): void {
     this._pillElements.clear();
-    for (const seg of FLOW_SEGMENTS) {
+    for (const seg of this._latestSegments) {
       const el = this.renderRoot.querySelector<SVGRectElement>(`[data-pill="${seg.key}"]`);
       if (el) {
         this._pillElements.set(seg.key, el);
@@ -161,7 +170,7 @@ export class AnotherPowerFlowCardHa extends LitElement {
   }
 
   private _hasActiveFlow(): boolean {
-    return FLOW_SEGMENTS.some((seg) => this._latestFlow.activeTracks[seg.key]);
+    return this._latestSegments.some((seg) => this._latestFlow.activeTracks[seg.key]);
   }
 
   private _syncAnimationLoop(): void {
@@ -196,15 +205,25 @@ export class AnotherPowerFlowCardHa extends LitElement {
     }
 
     const dtSeconds =
-      this._lastFrameMs === null ? 0 : Math.min(0.1, Math.max(0, (nowMs - this._lastFrameMs) / 1000));
+      this._lastFrameMs === null
+        ? 0
+        : Math.min(0.1, Math.max(0, (nowMs - this._lastFrameMs) / 1000));
     this._lastFrameMs = nowMs;
 
     let anyActive = false;
+    const speed = this._normalizedConfig.flow_speed;
 
-    for (const seg of FLOW_SEGMENTS) {
+    for (const seg of this._latestSegments) {
       const active = this._latestFlow.activeTracks[seg.key];
       const watts = this._latestFlow.flows[seg.key];
-      this._phases[seg.key] = stepPillPhase(this._phases[seg.key], active, watts, seg, dtSeconds);
+      this._phases[seg.key] = stepPillPhase(
+        this._phases[seg.key],
+        active,
+        watts,
+        seg,
+        dtSeconds,
+        speed,
+      );
       if (active) {
         anyActive = true;
       }
@@ -220,7 +239,7 @@ export class AnotherPowerFlowCardHa extends LitElement {
   };
 
   private _applyPillsToDom(): void {
-    for (const seg of FLOW_SEGMENTS) {
+    for (const seg of this._latestSegments) {
       const pill = this._pillElements.get(seg.key);
       if (!pill) {
         continue;
@@ -286,70 +305,51 @@ export class AnotherPowerFlowCardHa extends LitElement {
     return baseSize;
   }
 
-  private _trackColor(key: FlowSegmentKey, active: boolean, palette: FlowPalette): string {
-    if (!active) {
-      return palette.trackIdle;
-    }
-    switch (key) {
-      case 'pv_home':
-        return palette.pvTrack;
-      case 'pv_grid':
-        return palette.gridOutTrack;
-      case 'pv_batt':
-        return palette.battChgTrack;
-      case 'grid_home':
-        return palette.gridInTrack;
-      case 'grid_batt':
-        return palette.gridBattTrack;
-      case 'batt_home':
-        return palette.battDisTrack;
-      case 'home_losses':
-        return palette.lossesTrack;
-    }
-  }
-
-  private _pillColor(key: FlowSegmentKey, palette: FlowPalette): string {
-    switch (key) {
-      case 'pv_home':
-        return palette.pv;
-      case 'pv_grid':
-        return palette.gridOut;
-      case 'pv_batt':
-        return palette.battChg;
-      case 'grid_home':
-        return palette.gridIn;
-      case 'grid_batt':
-        return palette.gridBattPill;
-      case 'batt_home':
-        return palette.battDis;
-      case 'home_losses':
-        return palette.losses;
-    }
+  private _titleFontSize(title: string, availableWidth: number): number {
+    if (title.length > 14 && availableWidth < 130) return 10;
+    if (title.length > 11 && availableWidth < 100) return 10;
+    return 11.5;
   }
 
   private _polylinePath(seg: FlowSegmentGeometry): string {
     const pts = seg.points;
-    if (pts.length === 2 || !seg.rounded) {
+    if (pts.length <= 2 || !seg.rounded) {
       return pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
     }
-    // Rounded 90-degree corner (r=8) matching LVGL joint="curve" / line_rounded
-    const r = 8;
-    const p0 = pts[0];
-    const p1 = pts[1];
-    const p2 = pts[2];
-    const dx1 = Math.sign(p1.x - p0.x);
-    const dy1 = Math.sign(p1.y - p0.y);
-    const dx2 = Math.sign(p2.x - p1.x);
-    const dy2 = Math.sign(p2.y - p1.y);
-    return `M ${p0.x} ${p0.y} L ${p1.x - dx1 * r} ${p1.y - dy1 * r} Q ${p1.x} ${p1.y} ${p1.x + dx2 * r} ${p1.y + dy2 * r} L ${p2.x} ${p2.y}`;
+
+    const parts: string[] = [`M ${pts[0].x} ${pts[0].y}`];
+    for (let i = 1; i < pts.length - 1; i++) {
+      const prev = pts[i - 1];
+      const curr = pts[i];
+      const next = pts[i + 1];
+      const len1 = Math.hypot(curr.x - prev.x, curr.y - prev.y);
+      const len2 = Math.hypot(next.x - curr.x, next.y - curr.y);
+      const dx1 = Math.sign(curr.x - prev.x);
+      const dy1 = Math.sign(curr.y - prev.y);
+      const dx2 = Math.sign(next.x - curr.x);
+      const dy2 = Math.sign(next.y - curr.y);
+      const r = Math.min(8, len1 / 2, len2 / 2);
+
+      parts.push(`L ${curr.x - dx1 * r} ${curr.y - dy1 * r}`);
+      parts.push(`Q ${curr.x} ${curr.y} ${curr.x + dx2 * r} ${curr.y + dy2 * r}`);
+    }
+    const last = pts[pts.length - 1];
+    parts.push(`L ${last.x} ${last.y}`);
+    return parts.join(' ');
   }
 
   private _renderPvCard(palette: FlowPalette, flow: ComputedFlowState) {
+    if (!this._normalizedConfig.show_solar) {
+      return svg``;
+    }
     const box = CARD_BOXES.pv;
+    const radius = this._normalizedConfig.card_radius;
     const entityId = this._nodeEntityId('pv');
     const interactive = Boolean(entityId);
     const active = flow.pvActive;
-    const title = this._normalizedConfig.language === 'it' ? 'SOLARE' : 'SOLAR';
+    const custom = this._normalizedConfig.nodes.pv;
+    const title = custom.name || (this._normalizedConfig.language === 'it' ? 'SOLARE' : 'SOLAR');
+    const icon = custom.icon || 'mdi:solar-power';
 
     return svg`
       <g
@@ -367,18 +367,18 @@ export class AnotherPowerFlowCardHa extends LitElement {
           y=${box.y}
           width=${box.width}
           height=${box.height}
-          rx=${box.radius}
+          rx=${radius}
           fill=${palette.cardBg}
           stroke=${active ? palette.pv : palette.cardBorder}
           stroke-width=${active ? 2 : 1}
         />
-        ${renderMdiIcon('pv', box.x + 14, box.y + 12, 20, active ? palette.pv : palette.textMuted)}
+        ${renderMdiIcon(icon, box.x + 14, box.y + 12, 20, active ? palette.pv : palette.textMuted)}
         <text
           class="card-title"
           x=${box.x + 39}
           y=${box.y + 23}
           fill=${palette.textMuted}
-          font-size="11.5"
+          font-size=${this._titleFontSize(title, box.width - 48)}
           dominant-baseline="central"
         >${title}</text>
         <text
@@ -403,11 +403,17 @@ export class AnotherPowerFlowCardHa extends LitElement {
   }
 
   private _renderLossesCard(palette: FlowPalette, flow: ComputedFlowState) {
+    if (!this._normalizedConfig.show_losses) {
+      return svg``;
+    }
     const box = CARD_BOXES.losses;
+    const radius = this._normalizedConfig.card_radius;
     const entityId = this._nodeEntityId('losses');
     const interactive = Boolean(entityId);
     const active = flow.lossesActive;
-    const title = this._normalizedConfig.language === 'it' ? 'PERDITE' : 'LOSSES';
+    const custom = this._normalizedConfig.nodes.losses;
+    const title = custom.name || (this._normalizedConfig.language === 'it' ? 'PERDITE' : 'LOSSES');
+    const icon = custom.icon || 'mdi:sine-wave';
 
     return svg`
       <g
@@ -425,18 +431,18 @@ export class AnotherPowerFlowCardHa extends LitElement {
           y=${box.y}
           width=${box.width}
           height=${box.height}
-          rx=${box.radius}
+          rx=${radius}
           fill=${palette.cardBg}
           stroke=${palette.cardBorder}
           stroke-width="1"
         />
-        ${renderMdiIcon('losses', box.x + 14, box.y + 12, 20, palette.losses)}
+        ${renderMdiIcon(icon, box.x + 14, box.y + 12, 20, palette.losses)}
         <text
           class="card-title"
           x=${box.x + 39}
           y=${box.y + 23}
           fill=${palette.textMuted}
-          font-size="11.5"
+          font-size=${this._titleFontSize(title, box.width - 48)}
           dominant-baseline="central"
         >${title}</text>
         <text
@@ -462,9 +468,12 @@ export class AnotherPowerFlowCardHa extends LitElement {
 
   private _renderGridCard(palette: FlowPalette, flow: ComputedFlowState) {
     const box = CARD_BOXES.grid;
+    const radius = this._normalizedConfig.card_radius;
     const entityId = this._nodeEntityId('grid');
     const interactive = Boolean(entityId);
-    const title = this._normalizedConfig.language === 'it' ? 'RETE' : 'GRID';
+    const custom = this._normalizedConfig.nodes.grid;
+    const title = custom.name || (this._normalizedConfig.language === 'it' ? 'RETE' : 'GRID');
+    const icon = custom.icon || 'mdi:transmission-tower';
 
     const borderColor =
       flow.gridMode === 'import'
@@ -473,8 +482,7 @@ export class AnotherPowerFlowCardHa extends LitElement {
           ? palette.gridOut
           : palette.cardBorder;
     const borderWidth = flow.gridMode === 'idle' ? 1 : 2;
-    const iconColor =
-      flow.gridMode === 'export' ? palette.gridOut : palette.gridIn;
+    const iconColor = flow.gridMode === 'export' ? palette.gridOut : palette.gridIn;
     const pillBg =
       flow.gridMode === 'import'
         ? palette.pillInBg
@@ -492,6 +500,7 @@ export class AnotherPowerFlowCardHa extends LitElement {
     const pillH = 21;
     const pillX = box.x + (box.width - pillW) / 2;
     const pillY = box.y + 74;
+    const showPill = this._normalizedConfig.show_status_pills;
 
     return svg`
       <g
@@ -509,63 +518,71 @@ export class AnotherPowerFlowCardHa extends LitElement {
           y=${box.y}
           width=${box.width}
           height=${box.height}
-          rx=${box.radius}
+          rx=${radius}
           fill=${palette.cardBg}
           stroke=${borderColor}
           stroke-width=${borderWidth}
         />
-        ${renderMdiIcon('grid', box.x + 14, box.y + 12, 20, iconColor)}
+        ${renderMdiIcon(icon, box.x + 14, box.y + 12, 20, iconColor)}
         <text
           class="card-title"
           x=${box.x + 39}
           y=${box.y + 23}
           fill=${palette.textMuted}
-          font-size="11.5"
+          font-size=${this._titleFontSize(title, box.width - 48)}
           dominant-baseline="central"
         >${title}</text>
         <text
           class="card-value"
           x=${box.x + box.width / 2}
-          y=${box.y + 52}
+          y=${showPill ? box.y + 52 : box.y + 58}
           fill=${palette.textPrimary}
           font-size=${this._valueFontSize(flow.gridLabel, 24)}
           text-anchor="middle"
           dominant-baseline="central"
         >${flow.gridLabel}</text>
-        <rect
-          x=${pillX}
-          y=${pillY}
-          width=${pillW}
-          height=${pillH}
-          rx="10.5"
-          fill=${pillBg}
-        />
-        ${flow.gridMode === 'import'
-          ? renderMdiIcon('arrow_right', pillX + 9, pillY + 3.5, 14, pillFg)
-          : flow.gridMode === 'export'
-            ? renderMdiIcon('arrow_left', pillX + 9, pillY + 3.5, 14, pillFg)
-            : svg``}
-        <text
-          class="pill-label"
-          x=${flow.gridMode === 'idle' ? pillX + pillW / 2 : pillX + 57}
-          y=${pillY + pillH / 2 + 0.5}
-          fill=${pillFg}
-          font-size="10.5"
-          text-anchor="middle"
-          dominant-baseline="central"
-        >${flow.gridPillLabel}</text>
+        ${showPill
+          ? svg`
+              <rect
+                x=${pillX}
+                y=${pillY}
+                width=${pillW}
+                height=${pillH}
+                rx="10.5"
+                fill=${pillBg}
+              />
+              ${flow.gridMode === 'import'
+                ? renderMdiIcon('mdi:arrow-right', pillX + 9, pillY + 3.5, 14, pillFg)
+                : flow.gridMode === 'export'
+                  ? renderMdiIcon('mdi:arrow-left', pillX + 9, pillY + 3.5, 14, pillFg)
+                  : svg``}
+              <text
+                class="pill-label"
+                x=${flow.gridMode === 'idle' ? pillX + pillW / 2 : pillX + 57}
+                y=${pillY + pillH / 2 + 0.5}
+                fill=${pillFg}
+                font-size="10.5"
+                text-anchor="middle"
+                dominant-baseline="central"
+              >${flow.gridPillLabel}</text>
+            `
+          : svg``}
       </g>
     `;
   }
 
   private _renderHomeCard(palette: FlowPalette, flow: ComputedFlowState) {
     const box = CARD_BOXES.home;
+    const radius = this._normalizedConfig.card_radius;
     const entityId = this._nodeEntityId('home');
     const interactive = Boolean(entityId);
-    const title = this._normalizedConfig.language === 'it' ? 'CASA' : 'HOME';
+    const custom = this._normalizedConfig.nodes.home;
+    const title = custom.name || (this._normalizedConfig.language === 'it' ? 'CASA' : 'HOME');
+    const icon = custom.icon || 'mdi:home';
 
     const trackX = box.x + 16;
     const trackY = box.y + 82;
+    const showMix = this._normalizedConfig.show_home_mix_bar;
 
     return svg`
       <g
@@ -583,60 +600,70 @@ export class AnotherPowerFlowCardHa extends LitElement {
           y=${box.y}
           width=${box.width}
           height=${box.height}
-          rx=${box.radius}
+          rx=${radius}
           fill=${palette.cardBg}
           stroke=${palette.home}
           stroke-width="2"
         />
-        ${renderMdiIcon('home', box.x + 14, box.y + 12, 20, palette.home)}
+        ${renderMdiIcon(icon, box.x + 14, box.y + 12, 20, palette.home)}
         <text
           class="card-title"
           x=${box.x + 39}
           y=${box.y + 23}
           fill=${palette.textMuted}
-          font-size="11.5"
+          font-size=${this._titleFontSize(title, box.width - 48)}
           dominant-baseline="central"
         >${title}</text>
         <text
           class="card-value"
           x=${box.x + box.width / 2}
-          y=${box.y + 52}
+          y=${showMix ? box.y + 52 : box.y + 58}
           fill=${palette.textPrimary}
           font-size=${this._valueFontSize(flow.homeLabel, 24)}
           text-anchor="middle"
           dominant-baseline="central"
         >${flow.homeLabel}</text>
-        <rect
-          x=${trackX}
-          y=${trackY}
-          width=${HOME_MIX_TRACK_WIDTH}
-          height="8"
-          rx="4"
-          fill=${palette.barTrack}
-        />
-        ${flow.homeMixSegments.map(
-          (seg) => svg`
-            <rect
-              x=${trackX + seg.x}
-              y=${trackY}
-              width=${seg.width}
-              height="8"
-              rx="3"
-              fill=${seg.color}
-            />
-          `,
-        )}
+        ${showMix
+          ? svg`
+              <rect
+                x=${trackX}
+                y=${trackY}
+                width=${HOME_MIX_TRACK_WIDTH}
+                height="8"
+                rx="4"
+                fill=${palette.barTrack}
+              />
+              ${flow.homeMixSegments.map(
+                (seg) => svg`
+                  <rect
+                    x=${trackX + seg.x}
+                    y=${trackY}
+                    width=${seg.width}
+                    height="8"
+                    rx="3"
+                    fill=${seg.color}
+                  />
+                `,
+              )}
+            `
+          : svg``}
       </g>
     `;
   }
 
   private _renderBatteryCard(palette: FlowPalette, flow: ComputedFlowState) {
+    if (!this._normalizedConfig.show_battery) {
+      return svg``;
+    }
     const box = CARD_BOXES.battery;
+    const radius = Math.min(32, this._normalizedConfig.card_radius + 2);
     const e = this._normalizedConfig.entities;
     const socEntity = e.battery_soc || e.battery_power;
     const powerEntity = e.battery_power || e.battery_soc;
     const mainEntity = powerEntity || socEntity;
     const interactive = Boolean(mainEntity);
+    const custom = this._normalizedConfig.nodes.battery;
+    const icon = custom.icon || 'mdi:battery-high';
 
     const isCharge = flow.batteryMode === 'charge';
     const isDischarge = flow.batteryMode === 'discharge';
@@ -673,6 +700,8 @@ export class AnotherPowerFlowCardHa extends LitElement {
         ? palette.battDis
         : palette.battIdleBar;
 
+    const showPill = this._normalizedConfig.show_status_pills;
+    const showBar = this._normalizedConfig.show_battery_bar;
     const pillW = Math.max(54, flow.batteryStateLabel.length * 7 + 20);
     const pillH = 20;
     const pillX = box.x + box.width - 14 - pillW;
@@ -687,44 +716,60 @@ export class AnotherPowerFlowCardHa extends LitElement {
         class=${interactive ? 'card-group clickable' : 'card-group'}
         role=${interactive ? 'button' : 'img'}
         tabindex=${interactive ? '0' : '-1'}
-        aria-label=${`Battery: ${flow.batterySocLabel}, ${flow.batteryPowerLabel} (${flow.batteryStateLabel})`}
+        aria-label=${`${custom.name || 'Battery'}: ${flow.batterySocLabel}, ${flow.batteryPowerLabel} (${flow.batteryStateLabel})`}
         @click=${interactive ? (ev: Event) => this._openMoreInfo(mainEntity, ev) : undefined}
         @keydown=${interactive ? (ev: KeyboardEvent) => this._handleNodeKeydown(mainEntity, ev) : undefined}
       >
-        <title>${`Battery: ${flow.batterySocLabel} (${flow.batteryPowerLabel})`}</title>
+        <title>${`${custom.name || 'Battery'}: ${flow.batterySocLabel} (${flow.batteryPowerLabel})`}</title>
         <rect
           class="node-card"
           x=${box.x}
           y=${box.y}
           width=${box.width}
           height=${box.height}
-          rx=${box.radius}
+          rx=${radius}
           fill=${palette.cardBg}
           stroke=${borderColor}
           stroke-width=${borderWidth}
         />
-        ${renderMdiIcon('battery', box.x + 14, box.y + 11, 20, iconColor)}
-        <rect
-          x=${pillX}
-          y=${pillY}
-          width=${pillW}
-          height=${pillH}
-          rx="10"
-          fill=${pillBg}
-        />
-        <text
-          class="pill-label"
-          x=${pillX + pillW / 2}
-          y=${pillY + pillH / 2 + 0.5}
-          fill=${pillFg}
-          font-size="10"
-          text-anchor="middle"
-          dominant-baseline="central"
-        >${flow.batteryStateLabel}</text>
+        ${renderMdiIcon(icon, box.x + 14, box.y + 11, 20, iconColor)}
+        ${custom.name && !showPill
+          ? svg`
+              <text
+                class="card-title"
+                x=${box.x + 39}
+                y=${box.y + 21}
+                fill=${palette.textMuted}
+                font-size="11.5"
+                dominant-baseline="central"
+              >${custom.name}</text>
+            `
+          : svg``}
+        ${showPill
+          ? svg`
+              <rect
+                x=${pillX}
+                y=${pillY}
+                width=${pillW}
+                height=${pillH}
+                rx="10"
+                fill=${pillBg}
+              />
+              <text
+                class="pill-label"
+                x=${pillX + pillW / 2}
+                y=${pillY + pillH / 2 + 0.5}
+                fill=${pillFg}
+                font-size="10"
+                text-anchor="middle"
+                dominant-baseline="central"
+              >${flow.batteryStateLabel}</text>
+            `
+          : svg``}
         <text
           class=${socEntity ? 'card-value clickable-text' : 'card-value'}
           x=${box.x + 14}
-          y=${box.y + 56}
+          y=${showBar ? box.y + 56 : box.y + 62}
           fill=${palette.textPrimary}
           font-size="25"
           text-anchor="start"
@@ -734,30 +779,154 @@ export class AnotherPowerFlowCardHa extends LitElement {
         <text
           class=${powerEntity ? 'card-value clickable-text' : 'card-value'}
           x=${box.x + box.width - 14}
-          y=${box.y + 57}
+          y=${showBar ? box.y + 57 : box.y + 63}
           fill=${powerColor}
           font-size=${this._valueFontSize(flow.batteryPowerLabel, 18)}
           text-anchor="end"
           dominant-baseline="central"
           @click=${powerEntity ? (ev: Event) => this._openMoreInfo(powerEntity, ev) : undefined}
         >${flow.batteryPowerLabel}</text>
+        ${showBar
+          ? svg`
+              <rect
+                x=${box.x + 14}
+                y=${box.y + 84}
+                width=${barTrackW}
+                height="8"
+                rx="4"
+                fill=${palette.barTrack}
+              />
+              ${fillW > 0
+                ? svg`
+                    <rect
+                      x=${box.x + 14}
+                      y=${box.y + 84}
+                      width=${fillW}
+                      height="8"
+                      rx="4"
+                      fill=${barColor}
+                    />
+                  `
+                : svg``}
+            `
+          : svg``}
+      </g>
+    `;
+  }
+
+  private _renderExtraCard(
+    extra: ComputedIndividualLoad,
+    box: CardBoxGeometry,
+    palette: FlowPalette,
+  ) {
+    const entityId = extra.config.entity;
+    const secondaryId = extra.config.secondary_entity;
+    const interactive = Boolean(entityId);
+    const title = extra.config.name.toUpperCase();
+
+    const hasBadge = Boolean(extra.badgeLabel);
+    const badgeW = hasBadge ? Math.min(76, Math.max(38, extra.badgeLabel.length * 6.5 + 14)) : 0;
+    const badgeH = 19;
+    const badgeX = box.x + box.width - 12 - badgeW;
+    const badgeY = box.y + 12;
+
+    const titleAvailW = box.width - 42 - (hasBadge ? badgeW + 8 : 12);
+    const barW = box.width - 32;
+    const barX = box.x + 16;
+    const barY = box.y + 85;
+    const fillW =
+      extra.fillRatio !== null && extra.fillRatio > 0
+        ? Math.max(8, Math.round(barW * extra.fillRatio))
+        : 0;
+
+    return svg`
+      <g
+        class=${interactive ? 'card-group clickable' : 'card-group'}
+        role=${interactive ? 'button' : 'img'}
+        tabindex=${interactive ? '0' : '-1'}
+        aria-label=${`${title}: ${extra.valueLabel}`}
+        @click=${interactive ? (e: Event) => this._openMoreInfo(entityId, e) : undefined}
+        @keydown=${interactive ? (e: KeyboardEvent) => this._handleNodeKeydown(entityId, e) : undefined}
+      >
+        <title>${`${title}: ${extra.valueLabel}${hasBadge ? ` (${extra.badgeLabel})` : ''}`}</title>
         <rect
-          x=${box.x + 14}
-          y=${box.y + 84}
-          width=${barTrackW}
-          height="8"
-          rx="4"
+          class="node-card"
+          x=${box.x}
+          y=${box.y}
+          width=${box.width}
+          height=${box.height}
+          rx=${box.radius}
+          fill=${palette.cardBg}
+          stroke=${extra.active ? extra.accentColor : palette.cardBorder}
+          stroke-width=${extra.active ? 2 : 1}
+        />
+        ${renderMdiIcon(
+          extra.config.icon,
+          box.x + 14,
+          box.y + 12,
+          20,
+          extra.active ? extra.accentColor : palette.textMuted,
+        )}
+        <text
+          class="card-title"
+          x=${box.x + 39}
+          y=${box.y + 22.5}
+          fill=${palette.textMuted}
+          font-size=${this._titleFontSize(title, titleAvailW)}
+          dominant-baseline="central"
+        >${title}</text>
+        ${hasBadge
+          ? svg`
+              <g
+                class=${secondaryId ? 'clickable-text' : ''}
+                @click=${secondaryId ? (e: Event) => this._openMoreInfo(secondaryId, e) : undefined}
+              >
+                <rect
+                  x=${badgeX}
+                  y=${badgeY}
+                  width=${badgeW}
+                  height=${badgeH}
+                  rx="9.5"
+                  fill=${extra.active ? extra.pillBg : palette.pillIdleBg}
+                />
+                <text
+                  class="pill-label"
+                  x=${badgeX + badgeW / 2}
+                  y=${badgeY + badgeH / 2 + 0.5}
+                  fill=${extra.active ? extra.pillText : palette.textMuted}
+                  font-size="10"
+                  text-anchor="middle"
+                  dominant-baseline="central"
+                >${extra.badgeLabel}</text>
+              </g>
+            `
+          : svg``}
+        <text
+          class="card-value"
+          x=${box.x + box.width / 2}
+          y=${box.y + 56}
+          fill=${extra.active ? palette.textPrimary : palette.textMuted}
+          font-size=${this._valueFontSize(extra.valueLabel, 24)}
+          text-anchor="middle"
+          dominant-baseline="central"
+        >${extra.valueLabel}</text>
+        <rect
+          x=${barX}
+          y=${barY}
+          width=${barW}
+          height="5"
+          rx="2.5"
           fill=${palette.barTrack}
         />
         ${fillW > 0
           ? svg`
               <rect
-                x=${box.x + 14}
-                y=${box.y + 84}
+                x=${barX}
+                y=${barY}
                 width=${fillW}
-                height="8"
-                rx="4"
-                fill=${barColor}
+                height="5"
+                rx="2.5"
+                fill=${extra.accentColor}
               />
             `
           : svg``}
@@ -769,17 +938,20 @@ export class AnotherPowerFlowCardHa extends LitElement {
     const config = this._normalizedConfig;
     const palette = resolvePalette(this.hass, config, this._prefersDark);
     const flow = computeFlowState(this.hass, config, palette);
+    const plan = buildLayoutPlan(config, palette, flow.extraLoads);
+
     this._latestFlow = flow;
+    this._latestSegments = plan.segments;
 
     const cardBg = config.transparent_background ? 'transparent' : palette.pageBg;
     const cardBorder = config.transparent_background ? 'none' : `1px solid ${palette.cardBorder}`;
 
-    const idleSegments = FLOW_SEGMENTS.filter((seg) => !flow.activeTracks[seg.key]);
-    const activeSegments = FLOW_SEGMENTS.filter((seg) => flow.activeTracks[seg.key]);
+    const idleSegments = plan.segments.filter((seg) => !flow.activeTracks[seg.key]);
+    const activeSegments = plan.segments.filter((seg) => flow.activeTracks[seg.key]);
 
     return html`
       <ha-card
-        style=${`--apf-bg:${cardBg};--apf-border:${cardBorder};--apf-text:${palette.textPrimary};--apf-muted:${palette.textMuted};--apf-divider:${palette.cardBorder};`}
+        style=${`--apf-bg:${cardBg};--apf-border:${cardBorder};--apf-radius:${config.outer_radius}px;--apf-text:${palette.textPrimary};--apf-muted:${palette.textMuted};--apf-divider:${palette.cardBorder};`}
         class=${config.transparent_background ? 'transparent' : ''}
       >
         ${config.title ? html`<div class="card-header">${config.title}</div>` : html``}
@@ -787,7 +959,7 @@ export class AnotherPowerFlowCardHa extends LitElement {
           ${flow.isDemo ? html`<span class="demo-badge">DEMO</span>` : html``}
           <svg
             class="flow-svg"
-            viewBox=${SVG_VIEWBOX}
+            viewBox=${`0 0 ${SVG_WIDTH} ${plan.viewBoxHeight}`}
             preserveAspectRatio="xMidYMid meet"
             role="img"
             aria-label="Solar Power Flow Graph"
@@ -798,7 +970,7 @@ export class AnotherPowerFlowCardHa extends LitElement {
                 (seg) => svg`
                   <path
                     d=${this._polylinePath(seg)}
-                    stroke=${this._trackColor(seg.key, false, palette)}
+                    stroke=${palette.trackIdle}
                     stroke-width="3"
                   />
                 `,
@@ -811,7 +983,7 @@ export class AnotherPowerFlowCardHa extends LitElement {
                 (seg) => svg`
                   <path
                     d=${this._polylinePath(seg)}
-                    stroke=${this._trackColor(seg.key, true, palette)}
+                    stroke=${seg.trackColor}
                     stroke-width="4"
                   />
                 `,
@@ -820,7 +992,7 @@ export class AnotherPowerFlowCardHa extends LitElement {
 
             <!-- Layer 2: Moving flow pulse pills (6x18 / 18x6 / 6x16) -->
             <g class="flow-pills" pointer-events="none">
-              ${FLOW_SEGMENTS.map((seg) => {
+              ${plan.segments.map((seg) => {
                 const active = flow.activeTracks[seg.key];
                 const rect = pillRectAtPhase(seg, this._phases[seg.key]);
                 return svg`
@@ -831,7 +1003,7 @@ export class AnotherPowerFlowCardHa extends LitElement {
                     width=${rect.width}
                     height=${rect.height}
                     rx="3"
-                    fill=${this._pillColor(seg.key, palette)}
+                    fill=${seg.pillColor}
                     style=${active ? '' : 'display:none'}
                   />
                 `;
@@ -845,6 +1017,9 @@ export class AnotherPowerFlowCardHa extends LitElement {
               ${this._renderGridCard(palette, flow)}
               ${this._renderHomeCard(palette, flow)}
               ${this._renderBatteryCard(palette, flow)}
+              ${flow.extraLoads.map((extra, idx) =>
+                this._renderExtraCard(extra, plan.extraBoxes[idx], palette),
+              )}
             </g>
           </svg>
         </div>
@@ -862,7 +1037,7 @@ export class AnotherPowerFlowCardHa extends LitElement {
       width: 100%;
       background: var(--apf-bg, #0b0f17);
       border: var(--apf-border, 1px solid #263144);
-      border-radius: var(--ha-card-border-radius, 20px);
+      border-radius: var(--apf-radius, var(--ha-card-border-radius, 20px));
       overflow: hidden;
       color: var(--apf-text, #f8fafc);
       position: relative;
@@ -888,8 +1063,8 @@ export class AnotherPowerFlowCardHa extends LitElement {
 
     .demo-badge {
       position: absolute;
-      bottom: 12px;
-      right: 14px;
+      top: 12px;
+      left: 14px;
       font-size: 9px;
       font-weight: 700;
       letter-spacing: 0.08em;
@@ -958,7 +1133,7 @@ if (typeof window !== 'undefined') {
       type: CARD_TAG,
       name: 'Another Power Flow Card',
       description:
-        'Distance-readable ESP32-S3 LVGL rounded-card solar power flow diagram for Home Assistant.',
+        'Distance-readable ESP32-S3 LVGL rounded-card solar power flow diagram with customizable nodes and extra loads.',
       preview: true,
       documentationURL: 'https://github.com/emanuelebiondi/another-power-flow-card-ha',
     });

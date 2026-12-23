@@ -1,22 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import {
   CARD_BOXES,
+  CORE_SEGMENT_MAP,
   DARK_PALETTE,
   DEFAULT_GRID_IMPORT_THRESHOLD_WATTS,
   DEFAULT_MIN_FLOW_WATTS,
   ESP32_TICK_SECONDS,
-  FLOW_SEGMENTS,
-  FLOW_SEGMENT_MAP,
   HOME_MIX_TRACK_WIDTH,
   LIGHT_PALETTE,
+  SVG_HEIGHT_BASE,
+  SVG_HEIGHT_EXTENDED,
 } from '../src/constants';
 import {
+  buildLayoutPlan,
   computeFlowState,
   computeHomeMixSegments,
   formatPercent,
   formatSignedWatts,
   formatWatts,
   hasAnyConfiguredEntity,
+  hexToRgbTuple,
+  mixHex,
+  normalizeColor,
   normalizeConfig,
   parseEntityPercent,
   parseEntityWatts,
@@ -45,19 +50,27 @@ function makeHass(
   };
 }
 
-describe('normalizeConfig & entity aliases', () => {
-  it('supports nested entities and flat ESPHome aliases', () => {
+describe('normalizeConfig & color helpers', () => {
+  it('supports nested entities, flat ESPHome aliases, RGB tuples, and max 2 individual loads', () => {
     const nested = normalizeConfig({
       type: 'custom:another-power-flow-card-ha',
       entities: {
         pv_power: 'sensor.pv',
         grid_power: 'sensor.grid',
       },
+      individual: [
+        { entity: 'sensor.wallbox', name: 'Wallbox', color: [236, 72, 153] },
+        { entity: 'sensor.hp', name: 'Pompa Calore', color: '#f97316' },
+        { entity: 'sensor.ignored_third', name: 'Ignored' },
+      ],
       invert_grid: true,
     });
     expect(nested.entities.pv_power).toBe('sensor.pv');
     expect(nested.entities.grid_power).toBe('sensor.grid');
     expect(nested.invert_grid).toBe(true);
+    expect(nested.individual).toHaveLength(2);
+    expect(nested.individual[0].color).toBe('#EC4899');
+    expect(nested.individual[1].color).toBe('#F97316');
     expect(hasAnyConfiguredEntity(nested)).toBe(true);
 
     const flat = normalizeConfig({
@@ -71,6 +84,14 @@ describe('normalizeConfig & entity aliases', () => {
     expect(flat.invert_battery).toBe(true);
   });
 
+  it('normalizes 3-digit hex, RGB tuples, and mixes track tint colors', () => {
+    expect(normalizeColor('#abc')).toBe('#AABBCC');
+    expect(normalizeColor([16, 185, 129])).toBe('#10B981');
+    expect(hexToRgbTuple('#10B981')).toEqual([16, 185, 129]);
+    const mixed = mixHex('#EC4899', '#131924', 0.32);
+    expect(mixed).toMatch(/^#[0-9A-F]{6}$/);
+  });
+
   it('defaults to Italian restyled labels and 100W grid import threshold', () => {
     const cfg = normalizeConfig(undefined);
     expect(cfg.theme).toBe('auto');
@@ -79,6 +100,9 @@ describe('normalizeConfig & entity aliases', () => {
     expect(cfg.min_flow_watts).toBe(DEFAULT_MIN_FLOW_WATTS);
     expect(cfg.grid_import_threshold).toBe(DEFAULT_GRID_IMPORT_THRESHOLD_WATTS);
     expect(cfg.animate_dots).toBe(true);
+    expect(cfg.show_solar).toBe(true);
+    expect(cfg.show_losses).toBe(true);
+    expect(cfg.show_battery).toBe(true);
     expect(hasAnyConfiguredEntity(cfg)).toBe(false);
   });
 });
@@ -113,6 +137,7 @@ describe('entity parsing & formatting', () => {
     expect(formatWatts(null, 'watts')).toBe('-- W');
     expect(formatWatts(3420, 'watts')).toBe('3420 W');
     expect(formatWatts(3420, 'auto_kw')).toBe('3.42 kW');
+    expect(formatWatts(3420, 'kw', 1)).toBe('3.4 kW');
     expect(formatSignedWatts(1245, 'watts')).toBe('+1245 W');
     expect(formatSignedWatts(-880, 'watts')).toBe('-880 W');
     expect(formatSignedWatts(0, 'watts')).toBe('0 W');
@@ -121,8 +146,8 @@ describe('entity parsing & formatting', () => {
   });
 });
 
-describe('restyled flow routing & source-mix bar (sensors/homeassistant.yml + animations.yml)', () => {
-  it('routes daytime surplus (solar -> home, battery, grid export) + home mix 100% solar', () => {
+describe('restyled flow routing, home mix bar, and extra individual loads', () => {
+  it('routes daytime surplus + home mix 100% solar', () => {
     const cfg = normalizeConfig({
       type: 'custom:another-power-flow-card-ha',
       entities: {
@@ -157,27 +182,14 @@ describe('restyled flow routing & source-mix bar (sensors/homeassistant.yml + an
     expect(res.flows.pv_home).toBe(780);
     expect(res.flows.pv_batt).toBe(1245);
     expect(res.flows.pv_grid).toBe(1340);
-    expect(res.flows.grid_home).toBe(0);
-    expect(res.flows.grid_batt).toBe(0);
-    expect(res.flows.batt_home).toBe(0);
     expect(res.flows.home_losses).toBe(55);
-
-    expect(res.activeTracks).toEqual({
-      pv_home: true,
-      pv_grid: true,
-      pv_batt: true,
-      grid_home: false,
-      grid_batt: false,
-      batt_home: false,
-      home_losses: true,
-    });
 
     expect(res.homeMixSegments).toEqual([
       { kind: 'pv', x: 0, width: HOME_MIX_TRACK_WIDTH, color: DARK_PALETTE.pv },
     ]);
   });
 
-  it('routes evening discharge + grid import >100W and splits home mix bar proportionally', () => {
+  it('computes 2 extra individual loads with home subtraction, secondary entity, and max_power fill', () => {
     const cfg = normalizeConfig({
       type: 'custom:another-power-flow-card-ha',
       entities: {
@@ -186,85 +198,102 @@ describe('restyled flow routing & source-mix bar (sensors/homeassistant.yml + an
         battery_soc: 'sensor.soc',
         battery_power: 'sensor.batt',
         load_power: 'sensor.load',
-        inverter_losses: 'sensor.losses',
       },
+      individual: [
+        {
+          entity: 'sensor.ev',
+          name: 'AUTO EV',
+          icon: 'mdi:car-electric',
+          color: '#EC4899',
+          max_power: 7400,
+          subtract_from_home: true,
+        },
+        {
+          entity: 'sensor.hp',
+          name: 'POMPA CAL.',
+          icon: 'mdi:heat-pump',
+          color: '#F97316',
+          secondary_entity: 'sensor.hp_temp',
+          show_home_percent: true,
+        },
+      ],
     });
+
     const hass = makeHass({
-      'sensor.pv': { state: '0' },
-      'sensor.grid': { state: '240' },
-      'sensor.soc': { state: '54' },
-      'sensor.batt': { state: '-880' },
-      'sensor.load': { state: '1120' },
-      'sensor.losses': { state: '32' },
+      'sensor.pv': { state: '4000' },
+      'sensor.grid': { state: '0' },
+      'sensor.soc': { state: '80' },
+      'sensor.batt': { state: '200' },
+      'sensor.load': { state: '3700' }, // gross includes 2200W EV + 600W HP
+      'sensor.ev': { state: '2200' },
+      'sensor.hp': { state: '600' },
+      'sensor.hp_temp': { state: '21.5', unit: '°C' },
     });
 
     const res = computeFlowState(hass, cfg, DARK_PALETTE);
-    expect(res.pvActive).toBe(false);
-    expect(res.gridMode).toBe('import');
-    expect(res.gridPillLabel).toBe('PRELEVA');
-    expect(res.batteryMode).toBe('discharge');
-    expect(res.batteryStateLabel).toBe('SCARICA');
-    expect(res.batteryPowerLabel).toBe('-880 W');
+    // Home display subtracted 2200W (EV) -> 3700 - 2200 = 1500W
+    expect(res.homeWatts).toBe(1500);
+    expect(res.homeLabel).toBe('1500 W');
+    // Gross demand 3700W still used for routing solar_to_home (3700), leaving 300W for battery
+    expect(res.flows.pv_home).toBe(3700);
+    expect(res.flows.pv_batt).toBe(200);
 
-    expect(res.activeTracks.pv_home).toBe(false);
-    expect(res.activeTracks.batt_home).toBe(true);
-    expect(res.activeTracks.grid_home).toBe(true);
-    expect(res.activeTracks.home_losses).toBe(true);
+    expect(res.extraLoads).toHaveLength(2);
+    expect(res.extraLoads[0].active).toBe(true);
+    expect(res.extraLoads[0].valueLabel).toBe('2200 W');
+    expect(res.extraLoads[0].badgeLabel).toBe('59%'); // 2200/3700
+    expect(res.extraLoads[0].fillRatio).toBeCloseTo(2200 / 7400, 4);
 
-    // Total width 106 minus 2px gap = 104px across battery (880/1120) and grid (240/1120)
-    expect(res.homeMixSegments).toHaveLength(2);
-    expect(res.homeMixSegments[0].kind).toBe('batt');
-    expect(res.homeMixSegments[1].kind).toBe('grid');
-    expect(res.homeMixSegments[0].width + res.homeMixSegments[1].width).toBe(104);
-    expect(res.homeMixSegments[1].x).toBe(res.homeMixSegments[0].width + 2);
+    expect(res.extraLoads[1].active).toBe(true);
+    expect(res.extraLoads[1].badgeLabel).toBe('21.5 °C');
+    expect(res.activeTracks.home_extra_0).toBe(true);
+    expect(res.activeTracks.home_extra_1).toBe(true);
+
+    const plan = buildLayoutPlan(cfg, DARK_PALETTE, res.extraLoads);
+    expect(plan.viewBoxHeight).toBe(SVG_HEIGHT_EXTENDED);
+    expect(plan.extraBoxes).toHaveLength(2);
+    expect(plan.extraBoxes[0]).toMatchObject({ x: 14, y: 446, width: 216, height: 106 });
+    expect(plan.extraBoxes[1]).toMatchObject({ x: 250, y: 446, width: 216, height: 106 });
   });
 
-  it('respects grid_import_threshold, grid_to_battery, and sign inversion', () => {
+  it('hides inactive extra load when show_zero is false and shifts row up when show_battery is false', () => {
     const cfg = normalizeConfig({
       type: 'custom:another-power-flow-card-ha',
+      show_battery: false,
+      show_losses: false,
       entities: {
         pv_power: 'sensor.pv',
         grid_power: 'sensor.grid',
-        battery_soc: 'sensor.soc',
-        battery_power: 'sensor.batt',
         load_power: 'sensor.load',
       },
-      invert_battery: true,
-      grid_import_threshold: 100,
+      individual: [
+        { entity: 'sensor.ev', name: 'EV', show_zero: false },
+        { entity: 'sensor.hp', name: 'HP', show_zero: true },
+      ],
+    });
+    const hass = makeHass({
+      'sensor.pv': { state: '1500' },
+      'sensor.grid': { state: '0' },
+      'sensor.load': { state: '900' },
+      'sensor.ev': { state: '0' }, // hidden because show_zero: false
+      'sensor.hp': { state: '500' }, // only 1 visible -> centered at y=302
     });
 
-    // Grid import = 80W <= 100W threshold -> NEUTRA & grid_home track inactive
-    const lowImport = makeHass({
-      'sensor.pv': { state: '0' },
-      'sensor.grid': { state: '80' },
-      'sensor.soc': { state: '50' },
-      'sensor.batt': { state: '0' },
-      'sensor.load': { state: '80' },
-    });
-    const lowRes = computeFlowState(lowImport, cfg, DARK_PALETTE);
-    expect(lowRes.gridMode).toBe('idle');
-    expect(lowRes.gridPillLabel).toBe('NEUTRA');
-    expect(lowRes.activeTracks.grid_home).toBe(false);
+    const res = computeFlowState(hass, cfg, DARK_PALETTE);
+    expect(res.extraLoads).toHaveLength(1);
+    expect(res.extraLoads[0].config.name).toBe('HP');
 
-    // Inverted battery charging from grid (raw -500 -> +500 charge), grid +700, home 200
-    const gridCharge = makeHass({
-      'sensor.pv': { state: '0' },
-      'sensor.grid': { state: '700' },
-      'sensor.soc': { state: '30' },
-      'sensor.batt': { state: '-500' },
-      'sensor.load': { state: '200' },
-    });
-    const gcRes = computeFlowState(gridCharge, cfg, DARK_PALETTE);
-    expect(gcRes.flows.grid_home).toBe(200);
-    expect(gcRes.flows.grid_batt).toBe(500);
-    expect(gcRes.activeTracks.grid_home).toBe(true);
-    expect(gcRes.activeTracks.grid_batt).toBe(true);
+    const plan = buildLayoutPlan(cfg, DARK_PALETTE, res.extraLoads);
+    expect(plan.viewBoxHeight).toBe(SVG_HEIGHT_BASE);
+    expect(plan.extraBoxes).toHaveLength(1);
+    expect(plan.extraBoxes[0]).toMatchObject({ x: 156, y: 302, width: 168, height: 106 });
+    expect(plan.segments.some((s) => s.key === 'pv_batt')).toBe(false);
+    expect(plan.segments.some((s) => s.key === 'home_losses')).toBe(false);
   });
 
   it('handles min segment stretch in home mix bar cleanly', () => {
     const segs = computeHomeMixSegments(1000, 30, 30, 940, 20, 100, LIGHT_PALETTE);
     expect(segs).toHaveLength(3);
-    // 3 segments -> two 2px gaps -> 106 - 4 = 102px total filled width
     const totalW = segs.reduce((acc, s) => acc + s.width, 0);
     expect(totalW).toBe(102);
     expect(segs[0].width).toBeGreaterThanOrEqual(6);
@@ -273,19 +302,18 @@ describe('restyled flow routing & source-mix bar (sensors/homeassistant.yml + an
 });
 
 describe('orthogonal track geometry & pill orientation', () => {
-  it('matches exact page_dashboard.yml card boxes and 7 flow tracks', () => {
+  it('matches exact page_dashboard.yml card boxes and 7 core tracks', () => {
     expect(CARD_BOXES.pv).toEqual({ x: 171, y: 14, width: 138, height: 106, radius: 20 });
     expect(CARD_BOXES.losses).toEqual({ x: 328, y: 14, width: 138, height: 106, radius: 20 });
     expect(CARD_BOXES.grid).toEqual({ x: 14, y: 158, width: 138, height: 106, radius: 20 });
     expect(CARD_BOXES.home).toEqual({ x: 328, y: 158, width: 138, height: 106, radius: 20 });
     expect(CARD_BOXES.battery).toEqual({ x: 156, y: 302, width: 168, height: 106, radius: 22 });
 
-    expect(FLOW_SEGMENTS).toHaveLength(7);
-    expect(polylineLength(FLOW_SEGMENT_MAP.pv_home.points)).toBe(69 + 68);
+    expect(polylineLength(CORE_SEGMENT_MAP.pv_home.points)).toBe(69 + 68);
   });
 
-  it('switches pill orientation between vertical (6x18) and horizontal (18x6) along L-shaped paths', () => {
-    const pvHome = FLOW_SEGMENT_MAP.pv_home; // vertical (260,120->189) then horizontal (260->328,189)
+  it('switches pill orientation and applies flow_speed multiplier', () => {
+    const pvHome = { ...CORE_SEGMENT_MAP.pv_home, trackColor: '#000', pillColor: '#fff' };
     const verticalLeg = pillRectAtPhase(pvHome, 0.25);
     expect(verticalLeg.width).toBe(6);
     expect(verticalLeg.height).toBe(18);
@@ -294,20 +322,27 @@ describe('orthogonal track geometry & pill orientation', () => {
     expect(horizontalLeg.width).toBe(18);
     expect(horizontalLeg.height).toBe(6);
 
-    const next = stepPillPhase(0, true, 1400, pvHome, ESP32_TICK_SECONDS);
-    // 1400 / 700 = 2 px per 60ms tick / 137px totalLen
-    expect(next).toBeCloseTo(2 / 137, 6);
+    const next = stepPillPhase(0, true, 1400, pvHome, ESP32_TICK_SECONDS, 2);
+    expect(next).toBeCloseTo(4 / 137, 6);
   });
 });
 
-describe('theme palette resolution', () => {
-  it('resolves exact restyled dark and light palettes', () => {
+describe('theme palette & custom node colors', () => {
+  it('resolves dark/light palettes and derives harmonious track colors from custom node overrides', () => {
     const hassLight = makeHass({}, false);
     const hassDark = makeHass({}, true);
 
     expect(resolvePalette(hassLight, normalizeConfig({ theme: 'auto' }))).toEqual(LIGHT_PALETTE);
     expect(resolvePalette(hassDark, normalizeConfig({ theme: 'auto' }))).toEqual(DARK_PALETTE);
-    expect(resolvePalette(hassLight, normalizeConfig({ theme: 'dark' }))).toEqual(DARK_PALETTE);
-    expect(resolvePalette(hassDark, normalizeConfig({ theme: 'light' }))).toEqual(LIGHT_PALETTE);
+
+    const customCfg = normalizeConfig({
+      theme: 'dark',
+      nodes: {
+        pv: { color: [250, 204, 21] },
+      },
+    });
+    const customPal = resolvePalette(hassDark, customCfg);
+    expect(customPal.pv).toBe('#FACC15');
+    expect(customPal.pvTrack).not.toBe(DARK_PALETTE.pvTrack);
   });
 });

@@ -1,15 +1,23 @@
-import type { FlowPalette, FlowSegmentGeometry, FlowSegmentKey } from './types';
+import type {
+  CardBoxGeometry,
+  CoreFlowSegmentKey,
+  FlowPalette,
+  FlowSegmentGeometry,
+} from './types';
 
 export const CARD_TAG = 'another-power-flow-card-ha';
 export const EDITOR_TAG = 'another-power-flow-card-ha-editor';
-export const CARD_VERSION = '2.0.0';
+export const CARD_VERSION = '2.1.0';
 
-// Exact 480px width from page_dashboard.yml; height 422 gives symmetric 14px top/bottom margin
-export const SVG_VIEWBOX = '0 0 480 422';
+export const SVG_WIDTH = 480;
+export const SVG_HEIGHT_BASE = 422;
+export const SVG_HEIGHT_EXTENDED = 566;
 
 export const DEFAULT_MIN_FLOW_WATTS = 20;
 export const DEFAULT_GRID_IMPORT_THRESHOLD_WATTS = 100;
 export const INVERTER_DEADBAND_WATTS = 5;
+export const DEFAULT_CARD_RADIUS = 20;
+export const DEFAULT_OUTER_RADIUS = 20;
 
 // animations.yml runs at 60ms interval with step clamped [1..6] px per tick
 export const ESP32_TICK_SECONDS = 0.06;
@@ -18,15 +26,37 @@ export const MAX_PX_PER_TICK = 6;
 
 export const HOME_MIX_TRACK_WIDTH = 106;
 
-export const CARD_BOXES = {
+export const MAX_INDIVIDUAL_LOADS = 2;
+
+export const DEFAULT_EXTRA_LOADS = [
+  {
+    name_it: 'AUTO EV',
+    name_en: 'EV CHARGER',
+    icon: 'mdi:car-electric',
+    color: '#EC4899',
+    demoWatts: 1840,
+  },
+  {
+    name_it: 'POMPA CAL.',
+    name_en: 'HEAT PUMP',
+    icon: 'mdi:heat-pump',
+    color: '#F97316',
+    demoWatts: 620,
+  },
+] as const;
+
+export const CARD_BOXES: Record<'pv' | 'losses' | 'grid' | 'home' | 'battery', CardBoxGeometry> = {
   pv: { x: 171, y: 14, width: 138, height: 106, radius: 20 },
   losses: { x: 328, y: 14, width: 138, height: 106, radius: 20 },
   grid: { x: 14, y: 158, width: 138, height: 106, radius: 20 },
   home: { x: 328, y: 158, width: 138, height: 106, radius: 20 },
   battery: { x: 156, y: 302, width: 168, height: 106, radius: 22 },
-} as const;
+};
 
-export const FLOW_SEGMENTS: readonly FlowSegmentGeometry[] = [
+export const CORE_SEGMENT_GEOMETRIES: readonly Omit<
+  FlowSegmentGeometry,
+  'trackColor' | 'pillColor'
+>[] = [
   {
     key: 'pv_home',
     points: [
@@ -115,16 +145,18 @@ export const FLOW_SEGMENTS: readonly FlowSegmentGeometry[] = [
     initialPhase: 0.5,
     rounded: false,
   },
-] as const;
+];
 
-export const FLOW_SEGMENT_MAP: Record<FlowSegmentKey, FlowSegmentGeometry> =
-  FLOW_SEGMENTS.reduce(
-    (acc, seg) => {
-      acc[seg.key] = seg;
-      return acc;
-    },
-    {} as Record<FlowSegmentKey, FlowSegmentGeometry>,
-  );
+export const CORE_SEGMENT_MAP: Record<
+  CoreFlowSegmentKey,
+  Omit<FlowSegmentGeometry, 'trackColor' | 'pillColor'>
+> = CORE_SEGMENT_GEOMETRIES.reduce(
+  (acc, seg) => {
+    acc[seg.key as CoreFlowSegmentKey] = seg;
+    return acc;
+  },
+  {} as Record<CoreFlowSegmentKey, Omit<FlowSegmentGeometry, 'trackColor' | 'pillColor'>>,
+);
 
 export const DARK_PALETTE: FlowPalette = {
   isLight: false,

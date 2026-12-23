@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>another-power-flow-card-ha — Preview</title>
+    <title>another-power-flow-card-ha — Live Preview</title>
     <style>
       body {
         margin: 0;
@@ -32,6 +32,7 @@
         grid-template-columns: repeat(auto-fit, minmax(360px, 460px));
         gap: 20px;
         justify-content: center;
+        align-items: start;
       }
       .panel {
         display: grid;
@@ -58,21 +59,21 @@
   <body>
     <header>
       <h1>another-power-flow-card-ha — Live Preview</h1>
-      <p>Clicca qualsiasi card (SOLARE, PERDITE, RETE, CASA, BATTERIA) per verificare l'evento hass-more-info.</p>
+      <p>Clicca qualsiasi card per verificare hass-more-info. La card #3 include i 2 carichi extra configurabili (Auto EV + Pompa di Calore).</p>
     </header>
 
     <div class="grid">
       <div class="panel">
-        <h2>1. Tema Scuro — Giorno (Carica + Immissione)</h2>
+        <h2>1. Tema Scuro — Base 5 nodi (Carica + Immissione)</h2>
         <another-power-flow-card-ha id="card-dark-day"></another-power-flow-card-ha>
       </div>
       <div class="panel">
-        <h2>2. Tema Chiaro — Giorno (Carica + Immissione)</h2>
+        <h2>2. Tema Chiaro — Base 5 nodi (Carica + Immissione)</h2>
         <another-power-flow-card-ha id="card-light-day"></another-power-flow-card-ha>
       </div>
       <div class="panel">
-        <h2>3. Tema Scuro — Sera (Scarica + Prelievo &gt;100W)</h2>
-        <another-power-flow-card-ha id="card-dark-evening"></another-power-flow-card-ha>
+        <h2>3. Tema Scuro — Sera + 2 Carichi Extra (EV + Pompa Calore)</h2>
+        <another-power-flow-card-ha id="card-dark-extra"></another-power-flow-card-ha>
       </div>
     </div>
 
@@ -102,15 +103,17 @@
         },
       });
 
-      const eveningHass = {
+      const extraHass = {
         themes: { darkMode: true },
         states: {
-          'sensor.inverter_pv_power': { entity_id: 'sensor.inverter_pv_power', state: '0', attributes: { unit_of_measurement: 'W' } },
-          'sensor.inverter_grid_l1_power': { entity_id: 'sensor.inverter_grid_l1_power', state: '240', attributes: { unit_of_measurement: 'W' } },
-          'sensor.inverter_battery_scale_remapped': { entity_id: 'sensor.inverter_battery_scale_remapped', state: '54', attributes: { unit_of_measurement: '%' } },
-          'sensor.inverter_battery_power': { entity_id: 'sensor.inverter_battery_power', state: '-880', attributes: { unit_of_measurement: 'W' } },
-          'sensor.inverter_load_power': { entity_id: 'sensor.inverter_load_power', state: '1120', attributes: { unit_of_measurement: 'W' } },
-          'sensor.inverter_power_losses': { entity_id: 'sensor.inverter_power_losses', state: '32', attributes: { unit_of_measurement: 'W' } },
+          'sensor.inverter_pv_power': { entity_id: 'sensor.inverter_pv_power', state: '2650', attributes: { unit_of_measurement: 'W' } },
+          'sensor.inverter_grid_l1_power': { entity_id: 'sensor.inverter_grid_l1_power', state: '390', attributes: { unit_of_measurement: 'W' } },
+          'sensor.inverter_battery_scale_remapped': { entity_id: 'sensor.inverter_battery_scale_remapped', state: '64', attributes: { unit_of_measurement: '%' } },
+          'sensor.inverter_battery_power': { entity_id: 'sensor.inverter_battery_power', state: '-780', attributes: { unit_of_measurement: 'W' } },
+          'sensor.inverter_load_power': { entity_id: 'sensor.inverter_load_power', state: '3820', attributes: { unit_of_measurement: 'W' } },
+          'sensor.inverter_power_losses': { entity_id: 'sensor.inverter_power_losses', state: '62', attributes: { unit_of_measurement: 'W' } },
+          'sensor.wallbox_power': { entity_id: 'sensor.wallbox_power', state: '2200', attributes: { unit_of_measurement: 'W' } },
+          'sensor.pompa_calore_power': { entity_id: 'sensor.pompa_calore_power', state: '840', attributes: { unit_of_measurement: 'W' } },
         },
       };
 
@@ -122,9 +125,29 @@
       c2.setConfig({ type: 'custom:another-power-flow-card-ha', entities: baseEntities, theme: 'light' });
       c2.hass = dayHass(false);
 
-      const c3 = document.getElementById('card-dark-evening');
-      c3.setConfig({ type: 'custom:another-power-flow-card-ha', entities: baseEntities, theme: 'dark' });
-      c3.hass = eveningHass;
+      const c3 = document.getElementById('card-dark-extra');
+      c3.setConfig({
+        type: 'custom:another-power-flow-card-ha',
+        entities: baseEntities,
+        theme: 'dark',
+        individual: [
+          {
+            entity: 'sensor.wallbox_power',
+            name: 'AUTO EV',
+            icon: 'mdi:car-electric',
+            color: '#EC4899',
+            max_power: 7400,
+            subtract_from_home: true,
+          },
+          {
+            entity: 'sensor.pompa_calore_power',
+            name: 'POMPA CAL.',
+            icon: 'mdi:heat-pump',
+            color: '#F97316',
+          },
+        ],
+      });
+      c3.hass = extraHass;
 
       const log = document.getElementById('event-log');
       window.addEventListener('hass-more-info', (ev) => {

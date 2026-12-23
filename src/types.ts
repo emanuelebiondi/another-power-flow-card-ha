@@ -1,8 +1,9 @@
 export type ThemeMode = 'auto' | 'dark' | 'light';
-export type PowerFormat = 'watts' | 'auto_kw';
+export type PowerFormat = 'watts' | 'auto_kw' | 'kw';
 export type CardLanguage = 'it' | 'en';
+export type ColorValue = string | [number, number, number];
 
-export type FlowSegmentKey =
+export type CoreFlowSegmentKey =
   | 'pv_home'
   | 'pv_grid'
   | 'pv_batt'
@@ -10,6 +11,9 @@ export type FlowSegmentKey =
   | 'grid_batt'
   | 'batt_home'
   | 'home_losses';
+
+export type ExtraFlowSegmentKey = 'home_extra_0' | 'home_extra_1';
+export type FlowSegmentKey = CoreFlowSegmentKey | ExtraFlowSegmentKey;
 
 export type NodeKey = 'pv' | 'losses' | 'grid' | 'home' | 'battery';
 
@@ -22,10 +26,48 @@ export interface EntitiesConfig {
   inverter_losses?: string;
 }
 
+export interface IndividualLoadConfig {
+  entity?: string;
+  name?: string;
+  icon?: string;
+  color?: ColorValue;
+  secondary_entity?: string;
+  max_power?: number;
+  threshold?: number;
+  show_zero?: boolean;
+  show_home_percent?: boolean;
+  subtract_from_home?: boolean;
+  invert_sign?: boolean;
+}
+
+export interface NodeCustomization {
+  name?: string;
+  icon?: string;
+  color?: ColorValue;
+}
+
+export interface GridNodeCustomization extends NodeCustomization {
+  export_color?: ColorValue;
+}
+
+export interface BatteryNodeCustomization extends NodeCustomization {
+  discharge_color?: ColorValue;
+}
+
+export interface NodesCustomizationConfig {
+  pv?: NodeCustomization;
+  losses?: NodeCustomization;
+  grid?: GridNodeCustomization;
+  home?: NodeCustomization;
+  battery?: BatteryNodeCustomization;
+}
+
 export interface AnotherPowerFlowCardConfig {
   type: string;
   title?: string;
   entities?: EntitiesConfig;
+  individual?: IndividualLoadConfig[];
+  nodes?: NodesCustomizationConfig;
   // Flat entity aliases (supported for convenience / ESPHome copy-paste)
   pv_power?: string;
   grid_power?: string;
@@ -39,7 +81,13 @@ export interface AnotherPowerFlowCardConfig {
   battery_power_entity?: string;
   load_power_entity?: string;
   inverter_losses_entity?: string;
-  // Behavior & styling
+  // Visibility & customization
+  show_solar?: boolean;
+  show_losses?: boolean;
+  show_battery?: boolean;
+  show_home_mix_bar?: boolean;
+  show_battery_bar?: boolean;
+  show_status_pills?: boolean;
   theme?: ThemeMode;
   language?: CardLanguage;
   invert_grid?: boolean;
@@ -49,14 +97,52 @@ export interface AnotherPowerFlowCardConfig {
   grid_import_threshold?: number;
   min_flow_watts?: number;
   animate_dots?: boolean;
+  flow_speed?: number;
   power_format?: PowerFormat;
-  demo_mode?: boolean;
+  power_decimals?: 0 | 1 | 2;
+  card_radius?: number;
+  outer_radius?: number;
   transparent_background?: boolean;
+  background_color?: ColorValue;
+  card_background_color?: ColorValue;
+  border_color?: ColorValue;
+  demo_mode?: boolean;
+}
+
+export interface NormalizedIndividualLoad {
+  index: 0 | 1;
+  entity: string;
+  name: string;
+  icon: string;
+  color: string;
+  secondary_entity: string;
+  max_power: number;
+  threshold: number;
+  show_zero: boolean;
+  show_home_percent: boolean;
+  subtract_from_home: boolean;
+  invert_sign: boolean;
+}
+
+export interface NormalizedNodesCustomization {
+  pv: { name: string; icon: string; color: string };
+  losses: { name: string; icon: string; color: string };
+  grid: { name: string; icon: string; color: string; export_color: string };
+  home: { name: string; icon: string; color: string };
+  battery: { name: string; icon: string; color: string; discharge_color: string };
 }
 
 export interface NormalizedConfig {
   title: string;
   entities: Required<EntitiesConfig>;
+  individual: NormalizedIndividualLoad[];
+  nodes: NormalizedNodesCustomization;
+  show_solar: boolean;
+  show_losses: boolean;
+  show_battery: boolean;
+  show_home_mix_bar: boolean;
+  show_battery_bar: boolean;
+  show_status_pills: boolean;
   theme: ThemeMode;
   language: CardLanguage;
   invert_grid: boolean;
@@ -64,9 +150,16 @@ export interface NormalizedConfig {
   grid_import_threshold: number;
   min_flow_watts: number;
   animate_dots: boolean;
+  flow_speed: number;
   power_format: PowerFormat;
-  demo_mode: boolean;
+  power_decimals: 0 | 1 | 2;
+  card_radius: number;
+  outer_radius: number;
   transparent_background: boolean;
+  background_color: string;
+  card_background_color: string;
+  border_color: string;
+  demo_mode: boolean;
 }
 
 export interface HassEntity {
@@ -94,6 +187,14 @@ export interface Point2D {
   y: number;
 }
 
+export interface CardBoxGeometry {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  radius: number;
+}
+
 export interface FlowSegmentGeometry {
   key: FlowSegmentKey;
   points: readonly Point2D[];
@@ -102,6 +203,8 @@ export interface FlowSegmentGeometry {
   scale: number;
   initialPhase: number;
   rounded: boolean;
+  trackColor: string;
+  pillColor: string;
 }
 
 export interface FlowPalette {
@@ -145,6 +248,21 @@ export interface HomeMixBarSegment {
   color: string;
 }
 
+export interface ComputedIndividualLoad {
+  index: 0 | 1;
+  segmentKey: ExtraFlowSegmentKey;
+  config: NormalizedIndividualLoad;
+  watts: number | null;
+  active: boolean;
+  valueLabel: string;
+  badgeLabel: string;
+  fillRatio: number | null;
+  accentColor: string;
+  trackColor: string;
+  pillBg: string;
+  pillText: string;
+}
+
 export type GridMode = 'import' | 'export' | 'idle';
 export type BatteryMode = 'charge' | 'discharge' | 'idle';
 
@@ -171,4 +289,5 @@ export interface ComputedFlowState {
   flows: Record<FlowSegmentKey, number>;
   activeTracks: Record<FlowSegmentKey, boolean>;
   homeMixSegments: HomeMixBarSegment[];
+  extraLoads: ComputedIndividualLoad[];
 }
