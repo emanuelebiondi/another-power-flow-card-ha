@@ -1,0 +1,6 @@
+{
+  "name": "Another Power Flow Card",
+  "filename": "another-power-flow-card-ha.js",
+  "render_readme": true,
+  "homeassistant": "2024.1.0"
+}
