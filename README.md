@@ -4,10 +4,10 @@ Custom Lovelace card for Home Assistant (HACS) built with **TypeScript + Lit + R
 
 ## Features
 
-- **Distance-Readable Rounded Cards**: Bold `24–29 px` values, Material Design Icons, live Date/Time + HA status dot card, `SOLARE` & `PERDITE` accent bars, `RETE` directional pill (`PRELEVA` / `IMMETTE` / `NEUTRA`), `CASA` proportional source-mix bar (PV / Battery / Grid), and wide `BATTERIA` card (`CARICA` / `SCARICA` / `IDLE` badge, `% SOC`, signed `W`, progress bar).
+- **Distance-Readable Rounded Cards**: Bold `24–25 px` values, Material Design Icons, `SOLARE` & `PERDITE` accent bars, `RETE` directional pill (`PRELEVA` / `IMMETTE` / `NEUTRA`), `CASA` proportional source-mix bar (PV / Battery / Grid), and wide `BATTERIA` card (`CARICA` / `SCARICA` / `IDLE` badge, `% SOC`, signed `W`, progress bar).
 - **7 Illuminated Orthogonal Flow Tracks**: `pv_home`, `pv_grid`, `pv_batt`, `grid_home`, `grid_batt`, `batt_home`, and `home_losses`, with smooth 60 fps `6×18` / `18×6` glowing pulse pills matching the ESP32 speed curves.
 - **Dark & Light Palettes**: Follows Home Assistant theme automatically (`theme: auto`) or locks to Dark (`#0B0F17` / `#131924`) or Light (`#ECF1F7` / `#FFFFFF`).
-- **Built-in Visual Editor**: Native Home Assistant `<ha-form>` UI editor with entity pickers, theme/language/unit selectors, grid import threshold, sign inversion toggles, clock visibility toggle, and demo preview.
+- **Built-in Visual Editor**: Native Home Assistant `<ha-form>` UI editor with entity pickers, theme/language/unit selectors, grid import threshold, sign inversion toggles, and demo preview.
 - **Interactive Nodes**: Click/tap any power card (and separate SOC / power readouts on Battery) to open Home Assistant's `more-info` dialog.
 
 ## Installation
@@ -40,7 +40,6 @@ entities:
   inverter_losses: sensor.inverter_power_losses
 theme: auto
 language: it
-show_clock: true
 grid_import_threshold: 100
 invert_grid: false
 invert_battery: false
@@ -59,7 +58,6 @@ invert_battery: false
 | `title` | `string` | `""` | Optional card header title. |
 | `theme` | `'auto' \| 'dark' \| 'light'` | `'auto'` | `'auto'` follows Home Assistant theme; `'dark'` / `'light'` locks palette. |
 | `language` | `'it' \| 'en'` | `'it'` | Card label language (`SOLARE`/`RETE`/`CASA` vs `SOLAR`/`GRID`/`HOME`). |
-| `show_clock` | `boolean` | `true` | Show the top-left Date & Time card with HA connection dot. |
 | `grid_import_threshold` | `number` | `100` | Watts above which grid import shows `PRELEVA` and animates grid import tracks. |
 | `min_flow_watts` | `number` | `20` | Minimum watts to illuminate and animate solar/battery tracks. |
 | `invert_grid` | `boolean` | `false` | Invert grid power sign (`grid_import_sign: -1`). |

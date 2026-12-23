@@ -42,7 +42,6 @@ export interface AnotherPowerFlowCardConfig {
   // Behavior & styling
   theme?: ThemeMode;
   language?: CardLanguage;
-  show_clock?: boolean;
   invert_grid?: boolean;
   invert_battery?: boolean;
   grid_import_sign?: number | string;
@@ -60,7 +59,6 @@ export interface NormalizedConfig {
   entities: Required<EntitiesConfig>;
   theme: ThemeMode;
   language: CardLanguage;
-  show_clock: boolean;
   invert_grid: boolean;
   invert_battery: boolean;
   grid_import_threshold: number;
@@ -115,8 +113,6 @@ export interface FlowPalette {
   textMuted: string;
   trackIdle: string;
   barTrack: string;
-  haOk: string;
-  haOff: string;
   pv: string;
   pvTrack: string;
   losses: string;
@@ -154,7 +150,6 @@ export type BatteryMode = 'charge' | 'discharge' | 'idle';
 
 export interface ComputedFlowState {
   isDemo: boolean;
-  haConnected: boolean;
   pvActive: boolean;
   lossesActive: boolean;
   gridMode: GridMode;

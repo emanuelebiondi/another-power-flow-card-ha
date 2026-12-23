@@ -26,7 +26,6 @@ interface EditorFormData {
   power_format?: 'watts' | 'auto_kw';
   grid_import_threshold?: number;
   min_flow_watts?: number;
-  show_clock?: boolean;
   invert_grid?: boolean;
   invert_battery?: boolean;
   animate_dots?: boolean;
@@ -47,7 +46,6 @@ const LABELS_IT: Record<string, string> = {
   power_format: 'Formato potenza',
   grid_import_threshold: 'Soglia prelievo Rete / PRELEVA (W)',
   min_flow_watts: 'Soglia minima flusso animato (W)',
-  show_clock: 'Mostra riquadro Ora e Data',
   invert_grid: 'Inverti segno Rete (grid_import_sign = -1)',
   invert_battery: 'Inverti segno Batteria (battery_charge_sign = -1)',
   animate_dots: 'Anima indicatori sui flussi',
@@ -68,7 +66,6 @@ const LABELS_EN: Record<string, string> = {
   power_format: 'Power Format',
   grid_import_threshold: 'Grid Import Threshold (W)',
   min_flow_watts: 'Minimum Flow Threshold (W)',
-  show_clock: 'Show Date & Time Card',
   invert_grid: 'Invert Grid Sign (grid_import_sign = -1)',
   invert_battery: 'Invert Battery Sign (battery_charge_sign = -1)',
   animate_dots: 'Animate Flow Pulses',
@@ -136,7 +133,6 @@ export class AnotherPowerFlowCardEditor extends LitElement {
       power_format: norm.power_format,
       grid_import_threshold: norm.grid_import_threshold,
       min_flow_watts: norm.min_flow_watts,
-      show_clock: norm.show_clock,
       invert_grid: norm.invert_grid,
       invert_battery: norm.invert_battery,
       animate_dots: norm.animate_dots,
@@ -235,10 +231,6 @@ export class AnotherPowerFlowCardEditor extends LitElement {
         ],
       },
       {
-        name: 'show_clock',
-        selector: { boolean: {} },
-      },
-      {
         name: 'invert_grid',
         selector: { boolean: {} },
       },
@@ -296,9 +288,6 @@ export class AnotherPowerFlowCardEditor extends LitElement {
     }
     if (data.language && data.language !== 'it') {
       nextConfig.language = data.language;
-    }
-    if (data.show_clock === false) {
-      nextConfig.show_clock = false;
     }
     if (data.invert_grid) {
       nextConfig.invert_grid = true;

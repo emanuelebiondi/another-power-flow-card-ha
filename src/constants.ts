@@ -19,7 +19,6 @@ export const MAX_PX_PER_TICK = 6;
 export const HOME_MIX_TRACK_WIDTH = 106;
 
 export const CARD_BOXES = {
-  clock: { x: 14, y: 14, width: 138, height: 106, radius: 20 },
   pv: { x: 171, y: 14, width: 138, height: 106, radius: 20 },
   losses: { x: 328, y: 14, width: 138, height: 106, radius: 20 },
   grid: { x: 14, y: 158, width: 138, height: 106, radius: 20 },
@@ -136,8 +135,6 @@ export const DARK_PALETTE: FlowPalette = {
   textMuted: '#8E9BAE',
   trackIdle: '#222B3B',
   barTrack: '#1E293B',
-  haOk: '#22C55E',
-  haOff: '#64748B',
   pv: '#F59E0B',
   pvTrack: '#5B3D0E',
   losses: '#A3E635',
@@ -172,8 +169,6 @@ export const LIGHT_PALETTE: FlowPalette = {
   textMuted: '#64748B',
   trackIdle: '#D3DCE8',
   barTrack: '#E2E8F0',
-  haOk: '#16A34A',
-  haOff: '#94A3B8',
   pv: '#D97706',
   pvTrack: '#FCD34D',
   losses: '#65A30D',

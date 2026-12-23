@@ -12,7 +12,6 @@ import {
 import './editor';
 import {
   computeFlowState,
-  formatClockParts,
   normalizeConfig,
   pillRectAtPhase,
   resolvePalette,
@@ -49,7 +48,6 @@ export class AnotherPowerFlowCardHa extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
   @state() private _normalizedConfig: NormalizedConfig = normalizeConfig(undefined);
   @state() private _prefersDark = true;
-  @state() private _now: Date = new Date();
 
   private readonly _phases: Record<FlowSegmentKey, number> = FLOW_SEGMENTS.reduce(
     (acc, seg) => {
@@ -67,7 +65,6 @@ export class AnotherPowerFlowCardHa extends LitElement {
   );
   private _rafId: number | null = null;
   private _lastFrameMs: number | null = null;
-  private _clockTimer: number | null = null;
   private _colorSchemeQuery: MediaQueryList | null = null;
 
   public static getConfigElement(): HTMLElement {
@@ -118,13 +115,11 @@ export class AnotherPowerFlowCardHa extends LitElement {
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this._handleVisibilityChange);
     }
-    this._startClockTimer();
     this._syncAnimationLoop();
   }
 
   public disconnectedCallback(): void {
     this._stopAnimationLoop();
-    this._stopClockTimer();
     if (this._colorSchemeQuery) {
       this._colorSchemeQuery.removeEventListener('change', this._handleMediaChange);
       this._colorSchemeQuery = null;
@@ -150,36 +145,10 @@ export class AnotherPowerFlowCardHa extends LitElement {
     if (document.hidden) {
       this._stopAnimationLoop();
     } else {
-      this._now = new Date();
       this._lastFrameMs = null;
       this._syncAnimationLoop();
     }
   };
-
-  private _startClockTimer(): void {
-    this._stopClockTimer();
-    if (typeof window === 'undefined') {
-      return;
-    }
-    this._now = new Date();
-    this._clockTimer = window.setInterval(() => {
-      if (!this._normalizedConfig.show_clock) return;
-      const current = new Date();
-      if (
-        current.getMinutes() !== this._now.getMinutes() ||
-        current.getHours() !== this._now.getHours()
-      ) {
-        this._now = current;
-      }
-    }, 1000);
-  }
-
-  private _stopClockTimer(): void {
-    if (this._clockTimer !== null && typeof window !== 'undefined') {
-      window.clearInterval(this._clockTimer);
-    }
-    this._clockTimer = null;
-  }
 
   private _cachePillElements(): void {
     this._pillElements.clear();
@@ -373,52 +342,6 @@ export class AnotherPowerFlowCardHa extends LitElement {
     const dx2 = Math.sign(p2.x - p1.x);
     const dy2 = Math.sign(p2.y - p1.y);
     return `M ${p0.x} ${p0.y} L ${p1.x - dx1 * r} ${p1.y - dy1 * r} Q ${p1.x} ${p1.y} ${p1.x + dx2 * r} ${p1.y + dy2 * r} L ${p2.x} ${p2.y}`;
-  }
-
-  private _renderClockCard(palette: FlowPalette, flow: ComputedFlowState) {
-    if (!this._normalizedConfig.show_clock) {
-      return svg``;
-    }
-    const box = CARD_BOXES.clock;
-    const clock = formatClockParts(this._now, this._normalizedConfig.language);
-    return svg`
-      <g class="card-group" pointer-events="none">
-        <rect
-          x=${box.x}
-          y=${box.y}
-          width=${box.width}
-          height=${box.height}
-          rx=${box.radius}
-          fill=${palette.cardBg}
-          stroke=${palette.cardBorder}
-          stroke-width="1"
-        />
-        <circle
-          cx=${box.x + 122}
-          cy=${box.y + 14}
-          r="4"
-          fill=${flow.haConnected ? palette.haOk : palette.haOff}
-        />
-        <text
-          class="card-value"
-          x=${box.x + box.width / 2}
-          y=${box.y + 42}
-          fill=${palette.textPrimary}
-          font-size="29"
-          text-anchor="middle"
-          dominant-baseline="central"
-        >${clock.time}</text>
-        <text
-          class="card-subtitle"
-          x=${box.x + box.width / 2}
-          y=${box.y + 76}
-          fill=${palette.textMuted}
-          font-size="13.5"
-          text-anchor="middle"
-          dominant-baseline="central"
-        >${clock.date}</text>
-      </g>
-    `;
   }
 
   private _renderPvCard(palette: FlowPalette, flow: ComputedFlowState) {
@@ -917,7 +840,6 @@ export class AnotherPowerFlowCardHa extends LitElement {
 
             <!-- Layer 3: Rounded distance-readable node cards -->
             <g class="flow-cards">
-              ${this._renderClockCard(palette, flow)}
               ${this._renderPvCard(palette, flow)}
               ${this._renderLossesCard(palette, flow)}
               ${this._renderGridCard(palette, flow)}
@@ -990,12 +912,6 @@ export class AnotherPowerFlowCardHa extends LitElement {
     .card-title {
       font-weight: 600;
       letter-spacing: 0.04em;
-      user-select: none;
-      -webkit-user-select: none;
-    }
-
-    .card-subtitle {
-      font-weight: 500;
       user-select: none;
       -webkit-user-select: none;
     }

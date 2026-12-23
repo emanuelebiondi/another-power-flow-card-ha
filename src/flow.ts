@@ -103,7 +103,6 @@ export function normalizeConfig(
     entities,
     theme: isValidThemeMode(cfg.theme) ? cfg.theme : 'auto',
     language: isValidLanguage(cfg.language) ? cfg.language : 'it',
-    show_clock: cfg.show_clock !== false,
     invert_grid: Boolean(cfg.invert_grid) || parseSign(cfg.grid_import_sign) < 0,
     invert_battery: Boolean(cfg.invert_battery) || parseSign(cfg.battery_charge_sign) < 0,
     grid_import_threshold: gridThreshold,
@@ -203,23 +202,6 @@ export function formatPercent(percent: number | null): string {
     return '--%';
   }
   return `${Math.round(clamp(percent, 0, 100))}%`;
-}
-
-export function formatClockParts(
-  date: Date,
-  language: CardLanguage,
-): { time: string; date: string } {
-  const hh = String(date.getHours()).padStart(2, '0');
-  const mm = String(date.getMinutes()).padStart(2, '0');
-  const dd = String(date.getDate()).padStart(2, '0');
-  const mo = String(date.getMonth() + 1).padStart(2, '0');
-  const weekdaysIt = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
-  const weekdaysEn = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const dow = (language === 'it' ? weekdaysIt : weekdaysEn)[date.getDay()];
-  return {
-    time: `${hh}:${mm}`,
-    date: `${dow} ${dd}/${mo}`,
-  };
 }
 
 export function resolvePalette(
@@ -332,7 +314,6 @@ export function computeFlowState(
   palette: FlowPalette,
 ): ComputedFlowState {
   const isDemo = config.demo_mode || !hasAnyConfiguredEntity(config);
-  const haConnected = Boolean(hass && Object.keys(hass.states).length > 0) || isDemo;
   const isIt = config.language === 'it';
 
   let solarWatts: number | null;
@@ -464,7 +445,6 @@ export function computeFlowState(
 
   return {
     isDemo,
-    haConnected,
     pvActive: pv > minW,
     lossesActive: losses > INVERTER_DEADBAND_WATTS,
     gridMode,

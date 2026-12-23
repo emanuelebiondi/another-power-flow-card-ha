@@ -13,7 +13,6 @@ import {
 import {
   computeFlowState,
   computeHomeMixSegments,
-  formatClockParts,
   formatPercent,
   formatSignedWatts,
   formatWatts,
@@ -72,11 +71,10 @@ describe('normalizeConfig & entity aliases', () => {
     expect(flat.invert_battery).toBe(true);
   });
 
-  it('defaults to Italian restyled labels, clock visible, and 100W grid import threshold', () => {
+  it('defaults to Italian restyled labels and 100W grid import threshold', () => {
     const cfg = normalizeConfig(undefined);
     expect(cfg.theme).toBe('auto');
     expect(cfg.language).toBe('it');
-    expect(cfg.show_clock).toBe(true);
     expect(cfg.power_format).toBe('watts');
     expect(cfg.min_flow_watts).toBe(DEFAULT_MIN_FLOW_WATTS);
     expect(cfg.grid_import_threshold).toBe(DEFAULT_GRID_IMPORT_THRESHOLD_WATTS);
@@ -102,7 +100,7 @@ describe('entity parsing & formatting', () => {
     expect(parseEntityWatts(hass, 'sensor.unk')).toBeNull();
   });
 
-  it('clamps battery SOC and formats watts, signed watts, percent, and clock', () => {
+  it('clamps battery SOC and formats watts, signed watts, and percent', () => {
     const hass = makeHass({
       'sensor.soc_high': { state: '104' },
       'sensor.soc_low': { state: '-5' },
@@ -120,10 +118,6 @@ describe('entity parsing & formatting', () => {
     expect(formatSignedWatts(0, 'watts')).toBe('0 W');
     expect(formatPercent(82.4)).toBe('82%');
     expect(formatPercent(null)).toBe('--%');
-
-    const sampleDate = new Date(2026, 11, 22, 12, 15);
-    expect(formatClockParts(sampleDate, 'it')).toEqual({ time: '12:15', date: 'Mar 22/12' });
-    expect(formatClockParts(sampleDate, 'en')).toEqual({ time: '12:15', date: 'Tue 22/12' });
   });
 });
 
@@ -280,7 +274,6 @@ describe('restyled flow routing & source-mix bar (sensors/homeassistant.yml + an
 
 describe('orthogonal track geometry & pill orientation', () => {
   it('matches exact page_dashboard.yml card boxes and 7 flow tracks', () => {
-    expect(CARD_BOXES.clock).toEqual({ x: 14, y: 14, width: 138, height: 106, radius: 20 });
     expect(CARD_BOXES.pv).toEqual({ x: 171, y: 14, width: 138, height: 106, radius: 20 });
     expect(CARD_BOXES.losses).toEqual({ x: 328, y: 14, width: 138, height: 106, radius: 20 });
     expect(CARD_BOXES.grid).toEqual({ x: 14, y: 158, width: 138, height: 106, radius: 20 });
