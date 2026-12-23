@@ -289,6 +289,9 @@ describe('restyled flow routing, home mix bar, and extra individual loads', () =
     expect(plan.extraBoxes[0]).toMatchObject({ x: 156, y: 302, width: 168, height: 106 });
     expect(plan.segments.some((s) => s.key === 'pv_batt')).toBe(false);
     expect(plan.segments.some((s) => s.key === 'home_losses')).toBe(false);
+
+    const compactPlan = buildLayoutPlan(cfg, DARK_PALETTE, []);
+    expect(compactPlan.viewBoxHeight).toBe(278);
   });
 
   it('handles min segment stretch in home mix bar cleanly', () => {

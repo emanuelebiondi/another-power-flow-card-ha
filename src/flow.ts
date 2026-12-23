@@ -895,7 +895,9 @@ export function buildLayoutPlan(
 
   if (count === 0) {
     return {
-      viewBoxHeight: SVG_HEIGHT_BASE,
+      viewBoxHeight: config.show_battery
+        ? SVG_HEIGHT_BASE
+        : CARD_BOXES.home.y + CARD_BOXES.home.height + 14,
       segments,
       extraBoxes,
     };

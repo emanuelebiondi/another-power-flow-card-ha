@@ -102,6 +102,9 @@ export class AnotherPowerFlowCardHa extends LitElement {
   }
 
   public getCardSize(): number {
+    if (!this._normalizedConfig.show_battery && this._latestFlow.extraLoads.length === 0) {
+      return 5;
+    }
     return this._latestFlow.extraLoads.length > 0 && this._normalizedConfig.show_battery ? 9 : 7;
   }
 
@@ -111,8 +114,8 @@ export class AnotherPowerFlowCardHa extends LitElement {
     return {
       columns: 12,
       min_columns: 6,
-      rows: hasExtraRow ? 9 : 7,
-      min_rows: hasExtraRow ? 6 : 5,
+      rows: 'auto' as const,
+      min_rows: hasExtraRow ? 6 : 4,
     };
   }
 
