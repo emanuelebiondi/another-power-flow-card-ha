@@ -194,12 +194,12 @@ export const DARK_PALETTE: FlowPalette = {
 
 export const LIGHT_PALETTE: FlowPalette = {
   isLight: true,
-  pageBg: '#ECF1F7',
-  cardBg: '#FFFFFF',
+  pageBg: '#FFFFFF',
+  cardBg: '#F8FAFC',
   cardBorder: '#CBD5E1',
   textPrimary: '#0F172A',
   textMuted: '#64748B',
-  trackIdle: '#D3DCE8',
+  trackIdle: '#E2E8F0',
   barTrack: '#E2E8F0',
   pv: '#D97706',
   pvTrack: '#FCD34D',

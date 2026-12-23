@@ -20,7 +20,7 @@ Custom Lovelace card per Home Assistant costruita in **TypeScript + Lit + Rollup
   - Le tracce attive si illuminano e animano pillole `6×18` / `18×6` a **60 fps** con velocità proporzionale ai Watt.
 - **Barra Mix Fonti su CASA**: visualizza a colpo d'occhio quanta parte del consumo domestico arriva da Solare, Batteria e Rete.
 - **Fino a 2 carichi extra (`individual`)**: aggiungi riquadri dedicati (es. Auto EV / Wallbox, Pompa di Calore, Clima, Boiler) con titolo, icona `mdi:*`, colore personalizzato, `%` su Casa o entità secondaria e sottrazione opzionale dal totale Casa.
-- **Temi Scuro e Chiaro automatici**: segue il tema di Home Assistant (`theme: auto`) oppure forza le palette dedicate Scuro (`#0B0F17` / `#131924`) e Chiaro (`#ECF1F7` / `#FFFFFF`), con override colori opzionali.
+- **Temi Scuro e Chiaro automatici**: segue il tema di Home Assistant (`theme: auto`) oppure forza le palette dedicate Scuro (`#0B0F17` / `#131924`) e Chiaro (`#FFFFFF` / `#F8FAFC`), con override colori opzionali.
 - **Completamente personalizzabile da UI**: editor visuale a 6 sezioni espandibili con selettori nativi Home Assistant (`entity`, `icon`, `color_rgb`).
 - **Interattiva**: cliccando qualsiasi card (e separatamente `% SOC` o `W` su Batteria) si apre la finestra `more-info` di Home Assistant.
 

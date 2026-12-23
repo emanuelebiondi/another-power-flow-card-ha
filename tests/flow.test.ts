@@ -333,6 +333,7 @@ describe('theme palette & custom node colors', () => {
     const hassDark = makeHass({}, true);
 
     expect(resolvePalette(hassLight, normalizeConfig({ theme: 'auto' }))).toEqual(LIGHT_PALETTE);
+    expect(LIGHT_PALETTE.pageBg).toBe('#FFFFFF');
     expect(resolvePalette(hassDark, normalizeConfig({ theme: 'auto' }))).toEqual(DARK_PALETTE);
 
     const customCfg = normalizeConfig({
