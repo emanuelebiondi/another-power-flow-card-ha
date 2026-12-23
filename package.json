@@ -8,6 +8,7 @@
   "scripts": {
     "build": "rollup -c rollup.config.mjs",
     "watch": "rollup -c rollup.config.mjs -w",
+    "preview": "node scripts/preview-server.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "validate": "npm run typecheck && npm run test && npm run build"

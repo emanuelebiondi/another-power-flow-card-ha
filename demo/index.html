@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>another-power-flow-card-ha — Preview</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 24px;
+        background: #080b12;
+        color: #f8fafc;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      }
+      header {
+        max-width: 1460px;
+        margin: 0 auto 20px;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 20px;
+      }
+      p {
+        margin: 0;
+        font-size: 13px;
+        color: #94a3b8;
+      }
+      .grid {
+        max-width: 1460px;
+        margin: 0 auto;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(360px, 460px));
+        gap: 20px;
+        justify-content: center;
+      }
+      .panel {
+        display: grid;
+        gap: 8px;
+      }
+      h2 {
+        margin: 0;
+        font-size: 13px;
+        color: #cbd5e1;
+        font-weight: 600;
+      }
+      #event-log {
+        max-width: 1420px;
+        margin: 20px auto 0;
+        padding: 10px 14px;
+        border-radius: 8px;
+        background: #131924;
+        border: 1px solid #263144;
+        font-family: monospace;
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>another-power-flow-card-ha — Live Preview</h1>
+      <p>Clicca qualsiasi card (SOLARE, PERDITE, RETE, CASA, BATTERIA) per verificare l'evento hass-more-info.</p>
+    </header>
+
+    <div class="grid">
+      <div class="panel">
+        <h2>1. Tema Scuro — Giorno (Carica + Immissione)</h2>
+        <another-power-flow-card-ha id="card-dark-day"></another-power-flow-card-ha>
+      </div>
+      <div class="panel">
+        <h2>2. Tema Chiaro — Giorno (Carica + Immissione)</h2>
+        <another-power-flow-card-ha id="card-light-day"></another-power-flow-card-ha>
+      </div>
+      <div class="panel">
+        <h2>3. Tema Scuro — Sera (Scarica + Prelievo &gt;100W)</h2>
+        <another-power-flow-card-ha id="card-dark-evening"></another-power-flow-card-ha>
+      </div>
+    </div>
+
+    <pre id="event-log">Events: pronto</pre>
+
+    <script type="module">
+      import '/dist/another-power-flow-card-ha.js';
+
+      const baseEntities = {
+        pv_power: 'sensor.inverter_pv_power',
+        grid_power: 'sensor.inverter_grid_l1_power',
+        battery_soc: 'sensor.inverter_battery_scale_remapped',
+        battery_power: 'sensor.inverter_battery_power',
+        load_power: 'sensor.inverter_load_power',
+        inverter_losses: 'sensor.inverter_power_losses',
+      };
+
+      const dayHass = (darkMode) => ({
+        themes: { darkMode },
+        states: {
+          'sensor.inverter_pv_power': { entity_id: 'sensor.inverter_pv_power', state: '3420', attributes: { unit_of_measurement: 'W' } },
+          'sensor.inverter_grid_l1_power': { entity_id: 'sensor.inverter_grid_l1_power', state: '-1340', attributes: { unit_of_measurement: 'W' } },
+          'sensor.inverter_battery_scale_remapped': { entity_id: 'sensor.inverter_battery_scale_remapped', state: '82', attributes: { unit_of_measurement: '%' } },
+          'sensor.inverter_battery_power': { entity_id: 'sensor.inverter_battery_power', state: '1245', attributes: { unit_of_measurement: 'W' } },
+          'sensor.inverter_load_power': { entity_id: 'sensor.inverter_load_power', state: '780', attributes: { unit_of_measurement: 'W' } },
+          'sensor.inverter_power_losses': { entity_id: 'sensor.inverter_power_losses', state: '55', attributes: { unit_of_measurement: 'W' } },
+        },
+      });
+
+      const eveningHass = {
+        themes: { darkMode: true },
+        states: {
+          'sensor.inverter_pv_power': { entity_id: 'sensor.inverter_pv_power', state: '0', attributes: { unit_of_measurement: 'W' } },
+          'sensor.inverter_grid_l1_power': { entity_id: 'sensor.inverter_grid_l1_power', state: '240', attributes: { unit_of_measurement: 'W' } },
+          'sensor.inverter_battery_scale_remapped': { entity_id: 'sensor.inverter_battery_scale_remapped', state: '54', attributes: { unit_of_measurement: '%' } },
+          'sensor.inverter_battery_power': { entity_id: 'sensor.inverter_battery_power', state: '-880', attributes: { unit_of_measurement: 'W' } },
+          'sensor.inverter_load_power': { entity_id: 'sensor.inverter_load_power', state: '1120', attributes: { unit_of_measurement: 'W' } },
+          'sensor.inverter_power_losses': { entity_id: 'sensor.inverter_power_losses', state: '32', attributes: { unit_of_measurement: 'W' } },
+        },
+      };
+
+      const c1 = document.getElementById('card-dark-day');
+      c1.setConfig({ type: 'custom:another-power-flow-card-ha', entities: baseEntities, theme: 'dark' });
+      c1.hass = dayHass(true);
+
+      const c2 = document.getElementById('card-light-day');
+      c2.setConfig({ type: 'custom:another-power-flow-card-ha', entities: baseEntities, theme: 'light' });
+      c2.hass = dayHass(false);
+
+      const c3 = document.getElementById('card-dark-evening');
+      c3.setConfig({ type: 'custom:another-power-flow-card-ha', entities: baseEntities, theme: 'dark' });
+      c3.hass = eveningHass;
+
+      const log = document.getElementById('event-log');
+      window.addEventListener('hass-more-info', (ev) => {
+        log.textContent = 'hass-more-info: ' + JSON.stringify(ev.detail);
+      });
+    </script>
+  </body>
+</html>
