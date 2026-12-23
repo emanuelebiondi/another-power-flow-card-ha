@@ -1,165 +1,120 @@
-import type {
-  FlowPalette,
-  FlowSegmentGeometry,
-  FlowSegmentKey,
-  NodeCircleGeometry,
-  NodeKey,
-} from './types';
+import type { FlowPalette, FlowSegmentGeometry, FlowSegmentKey } from './types';
 
 export const CARD_TAG = 'another-power-flow-card-ha';
 export const EDITOR_TAG = 'another-power-flow-card-ha-editor';
-export const CARD_VERSION = '1.0.0';
+export const CARD_VERSION = '2.0.0';
 
-// Preserves the 480x380 ESP32 coordinate space while giving symmetrical vertical breathing room
-export const SVG_VIEWBOX = '0 -10 480 376';
+// Exact 480px width from page_dashboard.yml; height 422 gives symmetric 14px top/bottom margin
+export const SVG_VIEWBOX = '0 0 480 422';
 
-export const GRID_DEADBAND_WATTS = 15;
-export const BATTERY_DEADBAND_WATTS = 15;
-export const INVERTER_DEADBAND_WATTS = 5;
 export const DEFAULT_MIN_FLOW_WATTS = 20;
+export const DEFAULT_GRID_IMPORT_THRESHOLD_WATTS = 100;
+export const INVERTER_DEADBAND_WATTS = 5;
 
-export const ESP32_TICK_SECONDS = 0.22;
-export const MIN_STEP_PER_TICK = 0.035;
-export const MAX_STEP_PER_TICK = 0.18;
+// animations.yml runs at 60ms interval with step clamped [1..6] px per tick
+export const ESP32_TICK_SECONDS = 0.06;
+export const MIN_PX_PER_TICK = 1;
+export const MAX_PX_PER_TICK = 6;
 
-export const NODE_GEOMETRY: Record<NodeKey, NodeCircleGeometry> = {
-  // x: 202, y: 28, 76x76, border_width: 3
-  solar: {
-    key: 'solar',
-    cx: 240,
-    cy: 66,
-    r: 36.5,
-    strokeWidth: 3,
-    strokeColor: '#FFA000',
-  },
-  // x: 348, y: 28, 76x76, border_width: 3
-  inverter: {
-    key: 'inverter',
-    cx: 386,
-    cy: 66,
-    r: 36.5,
-    strokeWidth: 3,
-    strokeColor: '#C7CC58',
-  },
-  // x: 28, y: 148, 84x84, border_width: 3
-  grid: {
-    key: 'grid',
-    cx: 70,
-    cy: 190,
-    r: 40.5,
-    strokeWidth: 3,
-    strokeColor: '#4AA3FF',
-  },
-  // x: 348, y: 146, 78x78, border_width: 4
-  home: {
-    key: 'home',
-    cx: 387,
-    cy: 185,
-    r: 37,
-    strokeWidth: 4,
-    strokeColor: '#FFA000',
-  },
-  // x: 198, y: 268, 84x84, border_width: 3
-  battery: {
-    key: 'battery',
-    cx: 240,
-    cy: 310,
-    r: 40.5,
-    strokeWidth: 3,
-    strokeColor: '#49D3D1',
-  },
-};
+export const HOME_MIX_TRACK_WIDTH = 106;
+
+export const CARD_BOXES = {
+  clock: { x: 14, y: 14, width: 138, height: 106, radius: 20 },
+  pv: { x: 171, y: 14, width: 138, height: 106, radius: 20 },
+  losses: { x: 328, y: 14, width: 138, height: 106, radius: 20 },
+  grid: { x: 14, y: 158, width: 138, height: 106, radius: 20 },
+  home: { x: 328, y: 158, width: 138, height: 106, radius: 20 },
+  battery: { x: 156, y: 302, width: 168, height: 106, radius: 22 },
+} as const;
 
 export const FLOW_SEGMENTS: readonly FlowSegmentGeometry[] = [
   {
-    key: 'solar_grid',
-    lineX1: 104,
-    lineY1: 165,
-    lineX2: 209,
-    lineY2: 88,
-    dotStartX: 209,
-    dotStartY: 88,
-    dotEndX: 104,
-    dotEndY: 165,
-    color: '#9B7BF0',
-    dotRadius: 5,
-    scale: 3200,
-    initialPhase: 0.06,
+    key: 'pv_home',
+    points: [
+      { x: 260, y: 120 },
+      { x: 260, y: 189 },
+      { x: 328, y: 189 },
+    ],
+    pillLong: 18,
+    pillShort: 6,
+    scale: 700,
+    initialPhase: 0.65,
+    rounded: true,
+  },
+  {
+    key: 'pv_grid',
+    points: [
+      { x: 220, y: 120 },
+      { x: 220, y: 189 },
+      { x: 152, y: 189 },
+    ],
+    pillLong: 18,
+    pillShort: 6,
+    scale: 700,
+    initialPhase: 0.72,
+    rounded: true,
+  },
+  {
+    key: 'pv_batt',
+    points: [
+      { x: 240, y: 120 },
+      { x: 240, y: 302 },
+    ],
+    pillLong: 18,
+    pillShort: 6,
+    scale: 700,
+    initialPhase: 0.5,
+    rounded: false,
   },
   {
     key: 'grid_home',
-    lineX1: 112,
-    lineY1: 188,
-    lineX2: 348,
-    lineY2: 188,
-    dotStartX: 112,
-    dotStartY: 188,
-    dotEndX: 348,
-    dotEndY: 188,
-    color: '#4AA3FF',
-    dotRadius: 5,
-    scale: 3200,
-    initialPhase: 0.1,
+    points: [
+      { x: 152, y: 211 },
+      { x: 328, y: 211 },
+    ],
+    pillLong: 18,
+    pillShort: 6,
+    scale: 700,
+    initialPhase: 0.3,
+    rounded: false,
   },
   {
-    key: 'solar_battery',
-    lineX1: 240,
-    lineY1: 104,
-    lineX2: 240,
-    lineY2: 272,
-    dotStartX: 240,
-    dotStartY: 104,
-    dotEndX: 240,
-    dotEndY: 272,
-    color: '#A23D67',
-    dotRadius: 5,
-    scale: 2400,
-    initialPhase: 0.08,
+    key: 'grid_batt',
+    points: [
+      { x: 152, y: 233 },
+      { x: 220, y: 233 },
+      { x: 220, y: 302 },
+    ],
+    pillLong: 18,
+    pillShort: 6,
+    scale: 700,
+    initialPhase: 0.35,
+    rounded: true,
   },
   {
-    key: 'solar_home',
-    lineX1: 270,
-    lineY1: 90,
-    lineX2: 357,
-    lineY2: 161,
-    dotStartX: 270,
-    dotStartY: 90,
-    dotEndX: 357,
-    dotEndY: 161,
-    color: '#FFA000',
-    dotRadius: 5,
-    scale: 3200,
-    initialPhase: 0.12,
+    key: 'batt_home',
+    points: [
+      { x: 260, y: 302 },
+      { x: 260, y: 233 },
+      { x: 328, y: 233 },
+    ],
+    pillLong: 18,
+    pillShort: 6,
+    scale: 700,
+    initialPhase: 0.7,
+    rounded: true,
   },
   {
-    key: 'battery_home',
-    lineX1: 270,
-    lineY1: 286,
-    lineX2: 357,
-    lineY2: 215,
-    dotStartX: 270,
-    dotStartY: 286,
-    dotEndX: 357,
-    dotEndY: 215,
-    color: '#49D3D1',
-    dotRadius: 5,
-    scale: 2400,
-    initialPhase: 0.1,
-  },
-  {
-    key: 'home_inverter',
-    lineX1: 386,
-    lineY1: 104,
-    lineX2: 386,
-    lineY2: 146,
-    dotStartX: 386,
-    dotStartY: 146,
-    dotEndX: 386,
-    dotEndY: 104,
-    color: '#C7CC58',
-    dotRadius: 4,
-    scale: 450,
-    initialPhase: 0.25,
+    key: 'home_losses',
+    points: [
+      { x: 397, y: 158 },
+      { x: 397, y: 120 },
+    ],
+    pillLong: 16,
+    pillShort: 6,
+    scale: 180,
+    initialPhase: 0.5,
+    rounded: false,
   },
 ] as const;
 
@@ -174,37 +129,81 @@ export const FLOW_SEGMENT_MAP: Record<FlowSegmentKey, FlowSegmentGeometry> =
 
 export const DARK_PALETTE: FlowPalette = {
   isLight: false,
-  screenBg: '#101418',
-  cardBorder: '#263240',
-  circleBg: '#1A1A1A',
-  primaryText: '#F1F5F9',
-  mutedText: '#8B98A8',
-  gridTextAndIcon: '#4AA3FF',
-  batteryTextAndIcon: '#49D3D1',
-  homeIcon: '#FF8A4C',
-  inverterIcon: '#C7CC58',
-  solarIcon: '#FFA000',
+  pageBg: '#0B0F17',
+  cardBg: '#131924',
+  cardBorder: '#263144',
+  textPrimary: '#F8FAFC',
+  textMuted: '#8E9BAE',
+  trackIdle: '#222B3B',
+  barTrack: '#1E293B',
+  haOk: '#22C55E',
+  haOff: '#64748B',
+  pv: '#F59E0B',
+  pvTrack: '#5B3D0E',
+  losses: '#A3E635',
+  lossesTrack: '#3A4F14',
+  home: '#10B981',
+  gridIn: '#38BDF8',
+  gridInTrack: '#103F5C',
+  pillInBg: '#0E2E42',
+  gridOut: '#A855F7',
+  gridOutTrack: '#432066',
+  pillOutBg: '#321B4B',
+  gridBattPill: '#E2E8F0',
+  gridBattTrack: '#334155',
+  battChg: '#10B981',
+  battChgText: '#34D399',
+  battChgPower: '#34D399',
+  battChgTrack: '#0E4B38',
+  pillChgBg: '#0F3325',
+  battDis: '#22D3EE',
+  battDisTrack: '#0E4A5A',
+  pillDisBg: '#103538',
+  battIdleBar: '#38BDF8',
+  pillIdleBg: '#1E293B',
 };
 
 export const LIGHT_PALETTE: FlowPalette = {
   isLight: true,
-  screenBg: '#F1F5F9',
-  cardBorder: '#DCE3EC',
-  circleBg: '#FFFFFF',
-  primaryText: '#0F172A',
-  mutedText: '#64748B',
-  gridTextAndIcon: '#2563EB',
-  batteryTextAndIcon: '#0891B2',
-  homeIcon: '#EA580C',
-  inverterIcon: '#848A18',
-  solarIcon: '#FFA000',
+  pageBg: '#ECF1F7',
+  cardBg: '#FFFFFF',
+  cardBorder: '#CBD5E1',
+  textPrimary: '#0F172A',
+  textMuted: '#64748B',
+  trackIdle: '#D3DCE8',
+  barTrack: '#E2E8F0',
+  haOk: '#16A34A',
+  haOff: '#94A3B8',
+  pv: '#D97706',
+  pvTrack: '#FCD34D',
+  losses: '#65A30D',
+  lossesTrack: '#BEF264',
+  home: '#059669',
+  gridIn: '#0284C7',
+  gridInTrack: '#7DD3FC',
+  pillInBg: '#E0F2FE',
+  gridOut: '#7C3AED',
+  gridOutTrack: '#C4B5FD',
+  pillOutBg: '#EDE9FE',
+  gridBattPill: '#475569',
+  gridBattTrack: '#94A3B8',
+  battChg: '#059669',
+  battChgText: '#15803D',
+  battChgPower: '#059669',
+  battChgTrack: '#6EE7B7',
+  pillChgBg: '#DCFCE7',
+  battDis: '#0891B2',
+  battDisTrack: '#67E8F9',
+  pillDisBg: '#CFFAFE',
+  battIdleBar: '#0284C7',
+  pillIdleBg: '#E2E8F0',
 };
 
 export const DEMO_SNAPSHOT = {
-  pvWatts: 1850,
-  inverterWatts: 78,
-  homeWatts: 620,
-  gridSignedWatts: -840, // exporting to show solar->grid purple dot too
-  batterySignedWatts: 312, // charging to show solar->battery magenta dot too
-  batterySocPercent: 68,
+  pvWatts: 3420,
+  lossesWatts: 55,
+  homeWatts: 780,
+  gridSignedWatts: -1340,
+  batterySignedWatts: 1245,
+  batterySocPercent: 82,
 } as const;

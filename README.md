@@ -1,15 +1,14 @@
 # another-power-flow-card-ha
 
-Custom Lovelace card for Home Assistant (HACS) built with **TypeScript + Lit + Rollup**, reproducing 1:1 the ESP32-S3 LVGL solar power flow diagram from [`esp32s3-display-v2`](../esp32s3-display-v2) (`page_solar.yaml` / `ui_base.yaml`).
+Custom Lovelace card for Home Assistant (HACS) built with **TypeScript + Lit + Rollup**, reproducing the distance-readable rounded-card solar power flow design from `esphome-energy-dashboard` (`Ridisegno Display E Gestione Schermate`).
 
 ## Features
 
-- **1:1 ESP32 Flow Layout**: Exact 5-node geometry (Solar, Inverter, Grid, Home, Battery), circle sizes, border widths, outer vector icons (sun, pylon, conversion arrows, house, battery), and 6 flow paths.
-- **Exact Dark & Light Palettes**: Follows Home Assistant's dark/light theme automatically (`theme: auto`) or locks to ESP32 Dark (`#101418`) / Light (`#F1F5F9`).
-- **Proportional Flow Animation**: Smooth 60 fps dot animation matching the ESP32 wattage-proportional speed curves, deadbands (`15 W` grid/battery, `5 W` inverter), and `20 W` minimum animated threshold.
-- **Built-in Visual Editor**: Native Home Assistant `<ha-form>` UI editor with entity pickers, theme selector, sign inversion toggles, arrow style (`->`/`v` or Unicode), unit formatting (`W` / `auto kW`), and demo preview.
-- **Interactive Nodes**: Tap/click any node (including separate SoC and Power targets on Battery) to open Home Assistant's `more-info` history dialog.
-- **Automatic Unit Scaling**: Supports `W`, `kW`, and `MW` source sensors.
+- **Distance-Readable Rounded Cards**: Bold `24–29 px` values, Material Design Icons, live Date/Time + HA status dot card, `SOLARE` & `PERDITE` accent bars, `RETE` directional pill (`PRELEVA` / `IMMETTE` / `NEUTRA`), `CASA` proportional source-mix bar (PV / Battery / Grid), and wide `BATTERIA` card (`CARICA` / `SCARICA` / `IDLE` badge, `% SOC`, signed `W`, progress bar).
+- **7 Illuminated Orthogonal Flow Tracks**: `pv_home`, `pv_grid`, `pv_batt`, `grid_home`, `grid_batt`, `batt_home`, and `home_losses`, with smooth 60 fps `6×18` / `18×6` glowing pulse pills matching the ESP32 speed curves.
+- **Dark & Light Palettes**: Follows Home Assistant theme automatically (`theme: auto`) or locks to Dark (`#0B0F17` / `#131924`) or Light (`#ECF1F7` / `#FFFFFF`).
+- **Built-in Visual Editor**: Native Home Assistant `<ha-form>` UI editor with entity pickers, theme/language/unit selectors, grid import threshold, sign inversion toggles, clock visibility toggle, and demo preview.
+- **Interactive Nodes**: Click/tap any power card (and separate SOC / power readouts on Battery) to open Home Assistant's `more-info` dialog.
 
 ## Installation
 
@@ -17,15 +16,14 @@ Custom Lovelace card for Home Assistant (HACS) built with **TypeScript + Lit + R
 
 1. Open **HACS → Frontend** (or **Dashboards**) in Home Assistant.
 2. Open the top-right menu (`⋮`) → **Custom repositories**.
-3. Add `https://github.com/emanuelebiondi/another-power-flow-card-ha` with category **Dashboard** (or **Lovelace**).
+3. Add `https://github.com/emanuelebiondi/another-power-flow-card-ha` with category **Dashboard**.
 4. Search for **Another Power Flow Card** and install it.
 5. Reload your browser.
 
 ### Manual Installation
 
-1. Download `dist/another-power-flow-card-ha.js` from this repository (or the latest release).
-2. Copy it to `/config/www/another-power-flow-card-ha.js`.
-3. Add `/local/another-power-flow-card-ha.js` as a **JavaScript Module** under **Settings → Dashboards → Resources**.
+1. Copy `dist/another-power-flow-card-ha.js` to `/config/www/another-power-flow-card-ha.js`.
+2. Add `/local/another-power-flow-card-ha.js` as a **JavaScript Module** under **Settings → Dashboards → Resources**.
 
 ## Configuration
 
@@ -41,6 +39,9 @@ entities:
   load_power: sensor.inverter_load_power
   inverter_losses: sensor.inverter_power_losses
 theme: auto
+language: it
+show_clock: true
+grid_import_threshold: 100
 invert_grid: false
 invert_battery: false
 ```
@@ -56,15 +57,17 @@ invert_battery: false
 | `entities.load_power` | `string` | `""` | Home load power sensor. |
 | `entities.inverter_losses` | `string` | `""` | Optional inverter losses sensor (`W`/`kW`). |
 | `title` | `string` | `""` | Optional card header title. |
-| `theme` | `'auto' \| 'dark' \| 'light'` | `'auto'` | `'auto'` follows Home Assistant theme; `'dark'` / `'light'` locks ESP32 palette. |
+| `theme` | `'auto' \| 'dark' \| 'light'` | `'auto'` | `'auto'` follows Home Assistant theme; `'dark'` / `'light'` locks palette. |
+| `language` | `'it' \| 'en'` | `'it'` | Card label language (`SOLARE`/`RETE`/`CASA` vs `SOLAR`/`GRID`/`HOME`). |
+| `show_clock` | `boolean` | `true` | Show the top-left Date & Time card with HA connection dot. |
+| `grid_import_threshold` | `number` | `100` | Watts above which grid import shows `PRELEVA` and animates grid import tracks. |
+| `min_flow_watts` | `number` | `20` | Minimum watts to illuminate and animate solar/battery tracks. |
 | `invert_grid` | `boolean` | `false` | Invert grid power sign (`grid_import_sign: -1`). |
 | `invert_battery` | `boolean` | `false` | Invert battery power sign (`battery_charge_sign: -1`). |
-| `arrow_style` | `'ascii' \| 'unicode'` | `'ascii'` | `'ascii'` uses `->`/`<-`/`v`/`^` (ESP32 exact); `'unicode'` uses `→`/`←`/`↓`/`↑`. |
-| `power_format` | `'watts' \| 'auto_kw'` | `'watts'` | `'watts'` displays `%.0f W` (ESP32 exact); `'auto_kw'` switches `>= 1000 W` to `kW`. |
-| `min_flow_watts` | `number` | `20` | Minimum watts required to show and animate flow dots. |
-| `animate_dots` | `boolean` | `true` | Enable smooth 60 fps flow dot animation. |
-| `transparent_background` | `boolean` | `false` | Remove card background and border. |
-| `demo_mode` | `boolean` | `false` | Force demo preview values (also auto-enabled when no entities are configured). |
+| `power_format` | `'watts' \| 'auto_kw'` | `'watts'` | `'watts'` shows `%.0f W`; `'auto_kw'` switches `>= 1000 W` to `kW`. |
+| `animate_dots` | `boolean` | `true` | Enable smooth 60 fps flow pulse animation. |
+| `transparent_background` | `boolean` | `false` | Remove outer card background and border. |
+| `demo_mode` | `boolean` | `false` | Force demo preview values (auto-enabled when no entities are configured). |
 
 ## Development
 

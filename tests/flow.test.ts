@@ -1,26 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CARD_BOXES,
   DARK_PALETTE,
+  DEFAULT_GRID_IMPORT_THRESHOLD_WATTS,
+  DEFAULT_MIN_FLOW_WATTS,
   ESP32_TICK_SECONDS,
   FLOW_SEGMENTS,
   FLOW_SEGMENT_MAP,
+  HOME_MIX_TRACK_WIDTH,
   LIGHT_PALETTE,
-  MAX_STEP_PER_TICK,
-  MIN_STEP_PER_TICK,
-  NODE_GEOMETRY,
 } from '../src/constants';
 import {
   computeFlowState,
-  dotCoordinatesAtPhase,
-  formatDirectionWatts,
+  computeHomeMixSegments,
+  formatClockParts,
   formatPercent,
+  formatSignedWatts,
   formatWatts,
   hasAnyConfiguredEntity,
   normalizeConfig,
   parseEntityPercent,
   parseEntityWatts,
+  pillRectAtPhase,
+  polylineLength,
   resolvePalette,
-  stepPhase,
+  stepPillPhase,
 } from '../src/flow';
 import type { HomeAssistant } from '../src/types';
 
@@ -68,66 +72,63 @@ describe('normalizeConfig & entity aliases', () => {
     expect(flat.invert_battery).toBe(true);
   });
 
-  it('defaults to ESP32 formatting, theme auto, and 20W min threshold', () => {
+  it('defaults to Italian restyled labels, clock visible, and 100W grid import threshold', () => {
     const cfg = normalizeConfig(undefined);
     expect(cfg.theme).toBe('auto');
-    expect(cfg.arrow_style).toBe('ascii');
+    expect(cfg.language).toBe('it');
+    expect(cfg.show_clock).toBe(true);
     expect(cfg.power_format).toBe('watts');
-    expect(cfg.min_flow_watts).toBe(20);
+    expect(cfg.min_flow_watts).toBe(DEFAULT_MIN_FLOW_WATTS);
+    expect(cfg.grid_import_threshold).toBe(DEFAULT_GRID_IMPORT_THRESHOLD_WATTS);
     expect(cfg.animate_dots).toBe(true);
     expect(hasAnyConfiguredEntity(cfg)).toBe(false);
   });
 });
 
-describe('entity parsing & unit conversion', () => {
+describe('entity parsing & formatting', () => {
   it('converts kW and MW to watts and handles unavailable states', () => {
     const hass = makeHass({
-      'sensor.pv_kw': { state: '2.45', unit: 'kW' },
-      'sensor.grid_mw': { state: '0.0012', unit: 'MW' },
+      'sensor.pv_kw': { state: '3.42', unit: 'kW' },
+      'sensor.grid_mw': { state: '0.00134', unit: 'MW' },
       'sensor.comma_w': { state: '512,6', unit: 'W' },
       'sensor.bad': { state: 'unavailable', unit: 'W' },
       'sensor.unk': { state: 'unknown', unit: 'W' },
     });
 
-    expect(parseEntityWatts(hass, 'sensor.pv_kw')).toBeCloseTo(2450, 5);
-    expect(parseEntityWatts(hass, 'sensor.grid_mw')).toBeCloseTo(1200, 5);
+    expect(parseEntityWatts(hass, 'sensor.pv_kw')).toBeCloseTo(3420, 5);
+    expect(parseEntityWatts(hass, 'sensor.grid_mw')).toBeCloseTo(1340, 5);
     expect(parseEntityWatts(hass, 'sensor.comma_w')).toBeCloseTo(512.6, 5);
     expect(parseEntityWatts(hass, 'sensor.bad')).toBeNull();
     expect(parseEntityWatts(hass, 'sensor.unk')).toBeNull();
   });
 
-  it('clamps battery SOC between 0 and 100', () => {
+  it('clamps battery SOC and formats watts, signed watts, percent, and clock', () => {
     const hass = makeHass({
       'sensor.soc_high': { state: '104' },
       'sensor.soc_low': { state: '-5' },
-      'sensor.soc_ok': { state: '68.4' },
+      'sensor.soc_ok': { state: '82.4' },
     });
     expect(parseEntityPercent(hass, 'sensor.soc_high')).toBe(100);
     expect(parseEntityPercent(hass, 'sensor.soc_low')).toBe(0);
-    expect(parseEntityPercent(hass, 'sensor.soc_ok')).toBeCloseTo(68.4, 5);
-  });
-});
+    expect(parseEntityPercent(hass, 'sensor.soc_ok')).toBeCloseTo(82.4, 5);
 
-describe('formatting parity with ESP32 ui_base.yaml', () => {
-  it('formats watts, percents, and ASCII/Unicode direction labels', () => {
     expect(formatWatts(null, 'watts')).toBe('-- W');
-    expect(formatWatts(850.4, 'watts')).toBe('850 W');
-    expect(formatWatts(1850, 'auto_kw')).toBe('1.85 kW');
-    expect(formatPercent(68.4)).toBe('68 %');
-    expect(formatPercent(null)).toBe('-- %');
+    expect(formatWatts(3420, 'watts')).toBe('3420 W');
+    expect(formatWatts(3420, 'auto_kw')).toBe('3.42 kW');
+    expect(formatSignedWatts(1245, 'watts')).toBe('+1245 W');
+    expect(formatSignedWatts(-880, 'watts')).toBe('-880 W');
+    expect(formatSignedWatts(0, 'watts')).toBe('0 W');
+    expect(formatPercent(82.4)).toBe('82%');
+    expect(formatPercent(null)).toBe('--%');
 
-    expect(formatDirectionWatts(50, 'grid', 'ascii', 'watts')).toBe('-> 50 W');
-    expect(formatDirectionWatts(-320, 'grid', 'ascii', 'watts')).toBe('<- 320 W');
-    expect(formatDirectionWatts(180, 'battery', 'ascii', 'watts')).toBe('v 180 W');
-    expect(formatDirectionWatts(-240, 'battery', 'ascii', 'watts')).toBe('^ 240 W');
-
-    expect(formatDirectionWatts(50, 'grid', 'unicode', 'watts')).toBe('→ 50 W');
-    expect(formatDirectionWatts(-240, 'battery', 'unicode', 'watts')).toBe('↑ 240 W');
+    const sampleDate = new Date(2026, 11, 22, 12, 15);
+    expect(formatClockParts(sampleDate, 'it')).toEqual({ time: '12:15', date: 'Mar 22/12' });
+    expect(formatClockParts(sampleDate, 'en')).toEqual({ time: '12:15', date: 'Tue 22/12' });
   });
 });
 
-describe('ESP32 flow calculations (ui_base.yaml lines 509-522)', () => {
-  it('routes solar surplus to battery, grid export, home, and inverter losses', () => {
+describe('restyled flow routing & source-mix bar (sensors/homeassistant.yml + animations.yml)', () => {
+  it('routes daytime surplus (solar -> home, battery, grid export) + home mix 100% solar', () => {
     const cfg = normalizeConfig({
       type: 'custom:another-power-flow-card-ha',
       entities: {
@@ -140,28 +141,49 @@ describe('ESP32 flow calculations (ui_base.yaml lines 509-522)', () => {
       },
     });
     const hass = makeHass({
-      'sensor.pv': { state: '2500' },
-      'sensor.grid': { state: '-900' }, // exporting 900W
-      'sensor.soc': { state: '74' },
-      'sensor.batt': { state: '700' }, // charging 700W
-      'sensor.load': { state: '820' },
-      'sensor.losses': { state: '80' },
+      'sensor.pv': { state: '3420' },
+      'sensor.grid': { state: '-1340' },
+      'sensor.soc': { state: '82' },
+      'sensor.batt': { state: '1245' },
+      'sensor.load': { state: '780' },
+      'sensor.losses': { state: '55' },
     });
 
-    const res = computeFlowState(hass, cfg);
+    const res = computeFlowState(hass, cfg, DARK_PALETTE);
     expect(res.isDemo).toBe(false);
-    expect(res.flows.solar_grid).toBe(900);
+    expect(res.pvActive).toBe(true);
+    expect(res.lossesActive).toBe(true);
+    expect(res.gridMode).toBe('export');
+    expect(res.gridPillLabel).toBe('IMMETTE');
+    expect(res.batteryMode).toBe('charge');
+    expect(res.batteryStateLabel).toBe('CARICA');
+    expect(res.batteryPowerLabel).toBe('+1245 W');
+    expect(res.batterySocLabel).toBe('82%');
+
+    expect(res.flows.pv_home).toBe(780);
+    expect(res.flows.pv_batt).toBe(1245);
+    expect(res.flows.pv_grid).toBe(1340);
     expect(res.flows.grid_home).toBe(0);
-    expect(res.flows.solar_battery).toBe(700);
-    expect(res.flows.battery_home).toBe(0);
-    // solar_to_home = clamp(2500 - 900 - 700, 0, 820) = 820
-    expect(res.flows.solar_home).toBe(820);
-    expect(res.flows.home_inverter).toBe(80);
-    expect(res.gridLabel).toBe('<- 900 W');
-    expect(res.batteryPowerLabel).toBe('v 700 W');
+    expect(res.flows.grid_batt).toBe(0);
+    expect(res.flows.batt_home).toBe(0);
+    expect(res.flows.home_losses).toBe(55);
+
+    expect(res.activeTracks).toEqual({
+      pv_home: true,
+      pv_grid: true,
+      pv_batt: true,
+      grid_home: false,
+      grid_batt: false,
+      batt_home: false,
+      home_losses: true,
+    });
+
+    expect(res.homeMixSegments).toEqual([
+      { kind: 'pv', x: 0, width: HOME_MIX_TRACK_WIDTH, color: DARK_PALETTE.pv },
+    ]);
   });
 
-  it('respects 15W deadband for grid/battery, 5W deadband for inverter, and sign inversion', () => {
+  it('routes evening discharge + grid import >100W and splits home mix bar proportionally', () => {
     const cfg = normalizeConfig({
       type: 'custom:another-power-flow-card-ha',
       entities: {
@@ -172,94 +194,121 @@ describe('ESP32 flow calculations (ui_base.yaml lines 509-522)', () => {
         load_power: 'sensor.load',
         inverter_losses: 'sensor.losses',
       },
-      invert_grid: true,
-      invert_battery: true,
     });
     const hass = makeHass({
       'sensor.pv': { state: '0' },
-      'sensor.grid': { state: '-400' }, // inverted -> +400 importing
-      'sensor.soc': { state: '45' },
-      'sensor.batt': { state: '250' }, // inverted -> -250 discharging
-      'sensor.load': { state: '650' },
-      'sensor.losses': { state: '4' }, // <= 5W deadband -> 0
+      'sensor.grid': { state: '240' },
+      'sensor.soc': { state: '54' },
+      'sensor.batt': { state: '-880' },
+      'sensor.load': { state: '1120' },
+      'sensor.losses': { state: '32' },
     });
 
-    const res = computeFlowState(hass, cfg);
-    expect(res.flows.grid_home).toBe(400);
-    expect(res.flows.solar_grid).toBe(0);
-    expect(res.flows.battery_home).toBe(250);
-    expect(res.flows.solar_battery).toBe(0);
-    expect(res.flows.solar_home).toBe(0);
-    expect(res.flows.home_inverter).toBe(0);
-    expect(res.gridLabel).toBe('-> 400 W');
-    expect(res.batteryPowerLabel).toBe('^ 250 W');
+    const res = computeFlowState(hass, cfg, DARK_PALETTE);
+    expect(res.pvActive).toBe(false);
+    expect(res.gridMode).toBe('import');
+    expect(res.gridPillLabel).toBe('PRELEVA');
+    expect(res.batteryMode).toBe('discharge');
+    expect(res.batteryStateLabel).toBe('SCARICA');
+    expect(res.batteryPowerLabel).toBe('-880 W');
 
-    // Inside 15W deadband -> 0 flow
-    const quietHass = makeHass({
-      'sensor.pv': { state: '0' },
-      'sensor.grid': { state: '15' },
-      'sensor.soc': { state: '45' },
-      'sensor.batt': { state: '-15' },
-      'sensor.load': { state: '15' },
-    });
-    const quietRes = computeFlowState(quietHass, cfg);
-    expect(quietRes.flows.grid_home).toBe(0);
-    expect(quietRes.flows.solar_grid).toBe(0);
-    expect(quietRes.flows.solar_battery).toBe(0);
-    expect(quietRes.flows.battery_home).toBe(0);
+    expect(res.activeTracks.pv_home).toBe(false);
+    expect(res.activeTracks.batt_home).toBe(true);
+    expect(res.activeTracks.grid_home).toBe(true);
+    expect(res.activeTracks.home_losses).toBe(true);
+
+    // Total width 106 minus 2px gap = 104px across battery (880/1120) and grid (240/1120)
+    expect(res.homeMixSegments).toHaveLength(2);
+    expect(res.homeMixSegments[0].kind).toBe('batt');
+    expect(res.homeMixSegments[1].kind).toBe('grid');
+    expect(res.homeMixSegments[0].width + res.homeMixSegments[1].width).toBe(104);
+    expect(res.homeMixSegments[1].x).toBe(res.homeMixSegments[0].width + 2);
   });
 
-  it('activates demo mode automatically only when no entity is configured', () => {
-    const emptyCfg = normalizeConfig({ type: 'custom:another-power-flow-card-ha' });
-    const demoState = computeFlowState(undefined, emptyCfg);
-    expect(demoState.isDemo).toBe(true);
-    expect(demoState.flows.solar_home).toBeGreaterThan(0);
-
-    const partialCfg = normalizeConfig({
+  it('respects grid_import_threshold, grid_to_battery, and sign inversion', () => {
+    const cfg = normalizeConfig({
       type: 'custom:another-power-flow-card-ha',
-      entities: { pv_power: 'sensor.missing' },
+      entities: {
+        pv_power: 'sensor.pv',
+        grid_power: 'sensor.grid',
+        battery_soc: 'sensor.soc',
+        battery_power: 'sensor.batt',
+        load_power: 'sensor.load',
+      },
+      invert_battery: true,
+      grid_import_threshold: 100,
     });
-    const liveMissingState = computeFlowState(makeHass({}), partialCfg);
-    expect(liveMissingState.isDemo).toBe(false);
-    expect(liveMissingState.solarLabel).toBe('-- W');
+
+    // Grid import = 80W <= 100W threshold -> NEUTRA & grid_home track inactive
+    const lowImport = makeHass({
+      'sensor.pv': { state: '0' },
+      'sensor.grid': { state: '80' },
+      'sensor.soc': { state: '50' },
+      'sensor.batt': { state: '0' },
+      'sensor.load': { state: '80' },
+    });
+    const lowRes = computeFlowState(lowImport, cfg, DARK_PALETTE);
+    expect(lowRes.gridMode).toBe('idle');
+    expect(lowRes.gridPillLabel).toBe('NEUTRA');
+    expect(lowRes.activeTracks.grid_home).toBe(false);
+
+    // Inverted battery charging from grid (raw -500 -> +500 charge), grid +700, home 200
+    const gridCharge = makeHass({
+      'sensor.pv': { state: '0' },
+      'sensor.grid': { state: '700' },
+      'sensor.soc': { state: '30' },
+      'sensor.batt': { state: '-500' },
+      'sensor.load': { state: '200' },
+    });
+    const gcRes = computeFlowState(gridCharge, cfg, DARK_PALETTE);
+    expect(gcRes.flows.grid_home).toBe(200);
+    expect(gcRes.flows.grid_batt).toBe(500);
+    expect(gcRes.activeTracks.grid_home).toBe(true);
+    expect(gcRes.activeTracks.grid_batt).toBe(true);
+  });
+
+  it('handles min segment stretch in home mix bar cleanly', () => {
+    const segs = computeHomeMixSegments(1000, 30, 30, 940, 20, 100, LIGHT_PALETTE);
+    expect(segs).toHaveLength(3);
+    // 3 segments -> two 2px gaps -> 106 - 4 = 102px total filled width
+    const totalW = segs.reduce((acc, s) => acc + s.width, 0);
+    expect(totalW).toBe(102);
+    expect(segs[0].width).toBeGreaterThanOrEqual(6);
+    expect(segs[1].width).toBeGreaterThanOrEqual(6);
   });
 });
 
-describe('phase speed & geometry', () => {
-  it('advances dot phase at exact ESP32 rate (0.035..0.18 per 220ms tick)', () => {
-    expect(stepPhase(0.1, 19, 3200, ESP32_TICK_SECONDS).active).toBe(false);
+describe('orthogonal track geometry & pill orientation', () => {
+  it('matches exact page_dashboard.yml card boxes and 7 flow tracks', () => {
+    expect(CARD_BOXES.clock).toEqual({ x: 14, y: 14, width: 138, height: 106, radius: 20 });
+    expect(CARD_BOXES.pv).toEqual({ x: 171, y: 14, width: 138, height: 106, radius: 20 });
+    expect(CARD_BOXES.losses).toEqual({ x: 328, y: 14, width: 138, height: 106, radius: 20 });
+    expect(CARD_BOXES.grid).toEqual({ x: 14, y: 158, width: 138, height: 106, radius: 20 });
+    expect(CARD_BOXES.home).toEqual({ x: 328, y: 158, width: 138, height: 106, radius: 20 });
+    expect(CARD_BOXES.battery).toEqual({ x: 156, y: 302, width: 168, height: 106, radius: 22 });
 
-    const slow = stepPhase(0.0, 20, 3200, ESP32_TICK_SECONDS);
-    expect(slow.active).toBe(true);
-    expect(slow.phase).toBeCloseTo(MIN_STEP_PER_TICK, 6);
-
-    const fast = stepPhase(0.0, 5000, 450, ESP32_TICK_SECONDS);
-    expect(fast.active).toBe(true);
-    expect(fast.phase).toBeCloseTo(MAX_STEP_PER_TICK, 6);
-
-    const mid = stepPhase(0.0, 1600, 3200, ESP32_TICK_SECONDS * 2);
-    // 1600 / 3200 = 0.5 -> clamped to 0.18 per tick * 2 ticks = 0.36
-    expect(mid.phase).toBeCloseTo(0.36, 6);
+    expect(FLOW_SEGMENTS).toHaveLength(7);
+    expect(polylineLength(FLOW_SEGMENT_MAP.pv_home.points)).toBe(69 + 68);
   });
 
-  it('matches exact page_solar.yaml coordinates for circles, lines, and dot travel', () => {
-    expect(NODE_GEOMETRY.solar).toMatchObject({ cx: 240, cy: 66, r: 36.5, strokeWidth: 3 });
-    expect(NODE_GEOMETRY.inverter).toMatchObject({ cx: 386, cy: 66, r: 36.5, strokeWidth: 3 });
-    expect(NODE_GEOMETRY.grid).toMatchObject({ cx: 70, cy: 190, r: 40.5, strokeWidth: 3 });
-    expect(NODE_GEOMETRY.home).toMatchObject({ cx: 387, cy: 185, r: 37, strokeWidth: 4 });
-    expect(NODE_GEOMETRY.battery).toMatchObject({ cx: 240, cy: 310, r: 40.5, strokeWidth: 3 });
+  it('switches pill orientation between vertical (6x18) and horizontal (18x6) along L-shaped paths', () => {
+    const pvHome = FLOW_SEGMENT_MAP.pv_home; // vertical (260,120->189) then horizontal (260->328,189)
+    const verticalLeg = pillRectAtPhase(pvHome, 0.25);
+    expect(verticalLeg.width).toBe(6);
+    expect(verticalLeg.height).toBe(18);
 
-    expect(FLOW_SEGMENTS).toHaveLength(6);
-    expect(dotCoordinatesAtPhase(FLOW_SEGMENT_MAP.solar_grid, 0)).toEqual({ x: 209, y: 88 });
-    expect(dotCoordinatesAtPhase(FLOW_SEGMENT_MAP.solar_grid, 1)).toEqual({ x: 104, y: 165 });
-    expect(dotCoordinatesAtPhase(FLOW_SEGMENT_MAP.home_inverter, 0)).toEqual({ x: 386, y: 146 });
-    expect(dotCoordinatesAtPhase(FLOW_SEGMENT_MAP.home_inverter, 1)).toEqual({ x: 386, y: 104 });
-    expect(FLOW_SEGMENT_MAP.home_inverter.dotRadius).toBe(4);
+    const horizontalLeg = pillRectAtPhase(pvHome, 0.75);
+    expect(horizontalLeg.width).toBe(18);
+    expect(horizontalLeg.height).toBe(6);
+
+    const next = stepPillPhase(0, true, 1400, pvHome, ESP32_TICK_SECONDS);
+    // 1400 / 700 = 2 px per 60ms tick / 137px totalLen
+    expect(next).toBeCloseTo(2 / 137, 6);
   });
 });
 
 describe('theme palette resolution', () => {
-  it('resolves exact dark and light ESP32 palettes', () => {
+  it('resolves exact restyled dark and light palettes', () => {
     const hassLight = makeHass({}, false);
     const hassDark = makeHass({}, true);
 

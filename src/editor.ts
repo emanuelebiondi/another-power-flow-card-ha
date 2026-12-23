@@ -1,8 +1,17 @@
 import { LitElement, css, html, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { DEFAULT_MIN_FLOW_WATTS, EDITOR_TAG } from './constants';
+import {
+  DEFAULT_GRID_IMPORT_THRESHOLD_WATTS,
+  DEFAULT_MIN_FLOW_WATTS,
+  EDITOR_TAG,
+} from './constants';
 import { normalizeConfig } from './flow';
-import type { AnotherPowerFlowCardConfig, EntitiesConfig, HomeAssistant } from './types';
+import type {
+  AnotherPowerFlowCardConfig,
+  CardLanguage,
+  EntitiesConfig,
+  HomeAssistant,
+} from './types';
 
 interface EditorFormData {
   pv_power?: string;
@@ -13,11 +22,13 @@ interface EditorFormData {
   inverter_losses?: string;
   title?: string;
   theme?: 'auto' | 'dark' | 'light';
+  language?: CardLanguage;
+  power_format?: 'watts' | 'auto_kw';
+  grid_import_threshold?: number;
+  min_flow_watts?: number;
+  show_clock?: boolean;
   invert_grid?: boolean;
   invert_battery?: boolean;
-  arrow_style?: 'ascii' | 'unicode';
-  power_format?: 'watts' | 'auto_kw';
-  min_flow_watts?: number;
   animate_dots?: boolean;
   transparent_background?: boolean;
   demo_mode?: boolean;
@@ -32,12 +43,14 @@ const LABELS_IT: Record<string, string> = {
   inverter_losses: 'Sensore Perdite Inverter (opzionale)',
   title: 'Titolo Card (opzionale)',
   theme: 'Tema',
+  language: 'Lingua etichette card',
+  power_format: 'Formato potenza',
+  grid_import_threshold: 'Soglia prelievo Rete / PRELEVA (W)',
+  min_flow_watts: 'Soglia minima flusso animato (W)',
+  show_clock: 'Mostra riquadro Ora e Data',
   invert_grid: 'Inverti segno Rete (grid_import_sign = -1)',
   invert_battery: 'Inverti segno Batteria (battery_charge_sign = -1)',
-  arrow_style: 'Stile frecce Rete/Batteria',
-  power_format: 'Formato potenza',
-  min_flow_watts: 'Soglia minima flusso animato (W)',
-  animate_dots: 'Anima pallini sui flussi',
+  animate_dots: 'Anima indicatori sui flussi',
   transparent_background: 'Sfondo card trasparente',
   demo_mode: 'Modalità Demo',
 };
@@ -51,12 +64,14 @@ const LABELS_EN: Record<string, string> = {
   inverter_losses: 'Inverter Losses Entity (optional)',
   title: 'Card Title (optional)',
   theme: 'Theme',
+  language: 'Card Label Language',
+  power_format: 'Power Format',
+  grid_import_threshold: 'Grid Import Threshold (W)',
+  min_flow_watts: 'Minimum Flow Threshold (W)',
+  show_clock: 'Show Date & Time Card',
   invert_grid: 'Invert Grid Sign (grid_import_sign = -1)',
   invert_battery: 'Invert Battery Sign (battery_charge_sign = -1)',
-  arrow_style: 'Grid/Battery Arrow Style',
-  power_format: 'Power Format',
-  min_flow_watts: 'Minimum Flow Threshold (W)',
-  animate_dots: 'Animate Flow Dots',
+  animate_dots: 'Animate Flow Pulses',
   transparent_background: 'Transparent Card Background',
   demo_mode: 'Demo Mode',
 };
@@ -103,7 +118,7 @@ export class AnotherPowerFlowCardEditor extends LitElement {
   }
 
   private _isItalian(): boolean {
-    return Boolean(this.hass?.language?.toLowerCase().startsWith('it'));
+    return Boolean(this.hass?.language?.toLowerCase().startsWith('it') ?? true);
   }
 
   private _toFormData(): EditorFormData {
@@ -117,11 +132,13 @@ export class AnotherPowerFlowCardEditor extends LitElement {
       inverter_losses: norm.entities.inverter_losses || undefined,
       title: norm.title,
       theme: norm.theme,
+      language: norm.language,
+      power_format: norm.power_format,
+      grid_import_threshold: norm.grid_import_threshold,
+      min_flow_watts: norm.min_flow_watts,
+      show_clock: norm.show_clock,
       invert_grid: norm.invert_grid,
       invert_battery: norm.invert_battery,
-      arrow_style: norm.arrow_style,
-      power_format: norm.power_format,
-      min_flow_watts: norm.min_flow_watts,
       animate_dots: norm.animate_dots,
       transparent_background: norm.transparent_background,
       demo_mode: norm.demo_mode,
@@ -169,21 +186,24 @@ export class AnotherPowerFlowCardEditor extends LitElement {
               select: {
                 mode: 'dropdown',
                 options: [
-                  { value: 'auto', label: it ? 'Automatico (Home Assistant)' : 'Auto (Home Assistant)' },
-                  { value: 'dark', label: it ? 'Scuro (ESP32 #101418)' : 'Dark (ESP32 #101418)' },
-                  { value: 'light', label: it ? 'Chiaro (ESP32 #F1F5F9)' : 'Light (ESP32 #F1F5F9)' },
+                  {
+                    value: 'auto',
+                    label: it ? 'Automatico (Home Assistant)' : 'Auto (Home Assistant)',
+                  },
+                  { value: 'dark', label: it ? 'Scuro (#0B0F17)' : 'Dark (#0B0F17)' },
+                  { value: 'light', label: it ? 'Chiaro (#ECF1F7)' : 'Light (#ECF1F7)' },
                 ],
               },
             },
           },
           {
-            name: 'arrow_style',
+            name: 'language',
             selector: {
               select: {
                 mode: 'dropdown',
                 options: [
-                  { value: 'ascii', label: it ? 'ESP32 (-> / <- / v / ^)' : 'ESP32 (-> / <- / v / ^)' },
-                  { value: 'unicode', label: 'Unicode (→ / ← / ↓ / ↑)' },
+                  { value: 'it', label: 'Italiano (SOLARE / RETE / CASA)' },
+                  { value: 'en', label: 'English (SOLAR / GRID / HOME)' },
                 ],
               },
             },
@@ -194,19 +214,29 @@ export class AnotherPowerFlowCardEditor extends LitElement {
               select: {
                 mode: 'dropdown',
                 options: [
-                  { value: 'watts', label: it ? 'Watt (ESP32 %.0f W)' : 'Watts (ESP32 %.0f W)' },
-                  { value: 'auto_kw', label: it ? 'Auto kW (>= 1000 W)' : 'Auto kW (>= 1000 W)' },
+                  { value: 'watts', label: 'Watt (%.0f W)' },
+                  { value: 'auto_kw', label: 'Auto kW (>= 1000 W)' },
                 ],
               },
             },
           },
           {
+            name: 'grid_import_threshold',
+            selector: {
+              number: { min: 0, max: 500, step: 5, mode: 'box', unit_of_measurement: 'W' },
+            },
+          },
+          {
             name: 'min_flow_watts',
             selector: {
-              number: { min: 0, max: 500, step: 1, mode: 'box', unit_of_measurement: 'W' },
+              number: { min: 0, max: 500, step: 5, mode: 'box', unit_of_measurement: 'W' },
             },
           },
         ],
+      },
+      {
+        name: 'show_clock',
+        selector: { boolean: {} },
       },
       {
         name: 'invert_grid',
@@ -264,17 +294,27 @@ export class AnotherPowerFlowCardEditor extends LitElement {
     if (title) {
       nextConfig.title = title;
     }
+    if (data.language && data.language !== 'it') {
+      nextConfig.language = data.language;
+    }
+    if (data.show_clock === false) {
+      nextConfig.show_clock = false;
+    }
     if (data.invert_grid) {
       nextConfig.invert_grid = true;
     }
     if (data.invert_battery) {
       nextConfig.invert_battery = true;
     }
-    if (data.arrow_style && data.arrow_style !== 'ascii') {
-      nextConfig.arrow_style = data.arrow_style;
-    }
     if (data.power_format && data.power_format !== 'watts') {
       nextConfig.power_format = data.power_format;
+    }
+    if (
+      typeof data.grid_import_threshold === 'number' &&
+      Number.isFinite(data.grid_import_threshold) &&
+      data.grid_import_threshold !== DEFAULT_GRID_IMPORT_THRESHOLD_WATTS
+    ) {
+      nextConfig.grid_import_threshold = data.grid_import_threshold;
     }
     if (
       typeof data.min_flow_watts === 'number' &&
@@ -339,7 +379,6 @@ export class AnotherPowerFlowCardEditor extends LitElement {
       `;
     }
 
-    // Fallback editor inputs when rendered outside HA runtime (e.g., standalone tests)
     const labels = this._isItalian() ? LABELS_IT : LABELS_EN;
     const textKeys: Array<keyof EntitiesConfig> = [
       'pv_power',
