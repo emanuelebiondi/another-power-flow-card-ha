@@ -1,18 +1,19 @@
 import { LitElement, css, html, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import {
+  DARK_PALETTE,
   DEFAULT_CARD_RADIUS,
   DEFAULT_EXTRA_LOADS,
   DEFAULT_GRID_IMPORT_THRESHOLD_WATTS,
   DEFAULT_MIN_FLOW_WATTS,
   DEFAULT_OUTER_RADIUS,
   EDITOR_TAG,
+  LIGHT_PALETTE,
 } from './constants';
-import { hexToRgbTuple, normalizeColor, normalizeConfig } from './flow';
+import { normalizeColor, normalizeConfig } from './flow';
 import type {
   AnotherPowerFlowCardConfig,
   CardLanguage,
-  ColorValue,
   EntitiesConfig,
   HomeAssistant,
   IndividualLoadConfig,
@@ -20,8 +21,6 @@ import type {
   PowerFormat,
   ThemeMode,
 } from './types';
-
-type RGBTuple = [number, number, number];
 
 interface MainEntitiesFormData {
   pv_power?: string;
@@ -39,7 +38,6 @@ interface ExtraLoadFormData {
   entity?: string;
   name?: string;
   icon?: string;
-  color?: RGBTuple;
   secondary_entity?: string;
   max_power?: number;
   threshold?: number;
@@ -49,24 +47,17 @@ interface ExtraLoadFormData {
   invert_sign?: boolean;
 }
 
-interface NodesFormData {
+interface NodesTextIconFormData {
   pv_name?: string;
   pv_icon?: string;
-  pv_color?: RGBTuple;
   losses_name?: string;
   losses_icon?: string;
-  losses_color?: RGBTuple;
   grid_name?: string;
   grid_icon?: string;
-  grid_color?: RGBTuple;
-  grid_export_color?: RGBTuple;
   home_name?: string;
   home_icon?: string;
-  home_color?: RGBTuple;
   battery_name?: string;
   battery_icon?: string;
-  battery_color?: RGBTuple;
-  battery_discharge_color?: RGBTuple;
 }
 
 interface FlowSettingsFormData {
@@ -90,9 +81,6 @@ interface AppearanceFormData {
   card_radius?: number;
   outer_radius?: number;
   transparent_background?: boolean;
-  background_color?: RGBTuple;
-  card_background_color?: RGBTuple;
-  border_color?: RGBTuple;
   demo_mode?: boolean;
 }
 
@@ -109,7 +97,6 @@ const LABELS_IT: Record<string, string> = {
   entity: 'Sensore potenza carico',
   name: 'Titolo riquadro',
   icon: 'Icona MDI',
-  color: 'Colore accento',
   secondary_entity: 'Entità secondaria / badge (opzionale)',
   max_power: 'Potenza massima barra (W, 0 = barra fissa)',
   threshold: 'Soglia attivazione flusso (W)',
@@ -119,21 +106,14 @@ const LABELS_IT: Record<string, string> = {
   invert_sign: 'Inverti segno sensore',
   pv_name: 'Solare — Titolo',
   pv_icon: 'Solare — Icona',
-  pv_color: 'Solare — Colore',
   losses_name: 'Perdite — Titolo',
   losses_icon: 'Perdite — Icona',
-  losses_color: 'Perdite — Colore',
   grid_name: 'Rete — Titolo',
   grid_icon: 'Rete — Icona',
-  grid_color: 'Rete — Colore Prelievo',
-  grid_export_color: 'Rete — Colore Immissione',
   home_name: 'Casa — Titolo',
   home_icon: 'Casa — Icona',
-  home_color: 'Casa — Colore',
   battery_name: 'Batteria — Titolo (senza pillole)',
   battery_icon: 'Batteria — Icona',
-  battery_color: 'Batteria — Colore Carica',
-  battery_discharge_color: 'Batteria — Colore Scarica',
   grid_import_threshold: 'Soglia prelievo Rete / PRELEVA (W)',
   min_flow_watts: 'Soglia minima flusso animato (W)',
   invert_grid: 'Inverti segno Rete (grid_import_sign = -1)',
@@ -151,9 +131,6 @@ const LABELS_IT: Record<string, string> = {
   card_radius: 'Raggio angoli riquadri (px)',
   outer_radius: 'Raggio angoli card esterna (px)',
   transparent_background: 'Sfondo card esterna trasparente',
-  background_color: 'Colore sfondo canvas (opzionale)',
-  card_background_color: 'Colore sfondo riquadri (opzionale)',
-  border_color: 'Colore bordi inattivi (opzionale)',
   demo_mode: 'Modalità Demo (anteprima con dati simulati)',
 };
 
@@ -170,7 +147,6 @@ const LABELS_EN: Record<string, string> = {
   entity: 'Load Power Entity',
   name: 'Tile Title',
   icon: 'MDI Icon',
-  color: 'Accent Color',
   secondary_entity: 'Secondary / Badge Entity (optional)',
   max_power: 'Max Bar Power (W, 0 = solid accent)',
   threshold: 'Flow Activation Threshold (W)',
@@ -180,21 +156,14 @@ const LABELS_EN: Record<string, string> = {
   invert_sign: 'Invert Sensor Sign',
   pv_name: 'Solar — Title',
   pv_icon: 'Solar — Icon',
-  pv_color: 'Solar — Color',
   losses_name: 'Losses — Title',
   losses_icon: 'Losses — Icon',
-  losses_color: 'Losses — Color',
   grid_name: 'Grid — Title',
   grid_icon: 'Grid — Icon',
-  grid_color: 'Grid — Import Color',
-  grid_export_color: 'Grid — Export Color',
   home_name: 'Home — Title',
   home_icon: 'Home — Icon',
-  home_color: 'Home — Color',
   battery_name: 'Battery — Title (when pills hidden)',
   battery_icon: 'Battery — Icon',
-  battery_color: 'Battery — Charge Color',
-  battery_discharge_color: 'Battery — Discharge Color',
   grid_import_threshold: 'Grid Import Threshold (W)',
   min_flow_watts: 'Minimum Flow Threshold (W)',
   invert_grid: 'Invert Grid Sign (grid_import_sign = -1)',
@@ -212,16 +181,8 @@ const LABELS_EN: Record<string, string> = {
   card_radius: 'Inner Tile Corner Radius (px)',
   outer_radius: 'Outer Card Corner Radius (px)',
   transparent_background: 'Transparent Outer Card Background',
-  background_color: 'Custom Canvas Background Color',
-  card_background_color: 'Custom Tile Background Color',
-  border_color: 'Custom Idle Border Color',
   demo_mode: 'Demo Mode (simulated preview)',
 };
-
-function toOptionalRgb(val: ColorValue | undefined): RGBTuple | undefined {
-  const hex = normalizeColor(val);
-  return hex ? hexToRgbTuple(hex) : undefined;
-}
 
 @customElement(EDITOR_TAG)
 export class AnotherPowerFlowCardEditor extends LitElement {
@@ -291,8 +252,66 @@ export class AnotherPowerFlowCardEditor extends LitElement {
       ...raw,
       entities: { ...(raw.entities ?? {}) },
       individual: Array.isArray(raw.individual) ? raw.individual.map((item) => ({ ...item })) : [],
-      nodes: raw.nodes ? { ...raw.nodes } : undefined,
+      nodes: raw.nodes
+        ? {
+            pv: raw.nodes.pv ? { ...raw.nodes.pv } : undefined,
+            losses: raw.nodes.losses ? { ...raw.nodes.losses } : undefined,
+            grid: raw.nodes.grid ? { ...raw.nodes.grid } : undefined,
+            home: raw.nodes.home ? { ...raw.nodes.home } : undefined,
+            battery: raw.nodes.battery ? { ...raw.nodes.battery } : undefined,
+          }
+        : undefined,
     };
+  }
+
+  private _renderColorControl(
+    label: string,
+    customValue: string,
+    defaultHex: string,
+    onChange: (hex: string) => void,
+    onReset: () => void,
+  ): TemplateResult {
+    const isCustom = Boolean(customValue);
+    const activeHex = customValue || defaultHex;
+    const it = this._isItalian();
+
+    return html`
+      <div class="color-row">
+        <div class="color-meta">
+          <span class="color-label">${label}</span>
+          <span class="color-hex ${isCustom ? 'is-custom' : ''}">
+            ${activeHex} ${isCustom ? (it ? '· Custom' : '· Custom') : '(Default)'}
+          </span>
+        </div>
+        <div class="color-actions">
+          <input
+            class="color-picker"
+            type="color"
+            .value=${activeHex}
+            aria-label=${label}
+            @change=${(e: Event) => {
+              const picked = normalizeColor((e.target as HTMLInputElement).value);
+              if (picked) {
+                if (picked === defaultHex.toUpperCase()) {
+                  onReset();
+                } else {
+                  onChange(picked);
+                }
+              }
+            }}
+          />
+          <button
+            type="button"
+            class="btn-reset"
+            ?disabled=${!isCustom}
+            title=${it ? 'Ripristina colore predefinito' : 'Reset to default color'}
+            @click=${onReset}
+          >
+            ↺ Default
+          </button>
+        </div>
+      </div>
+    `;
   }
 
   // --- Section 1: Main Entities ---
@@ -350,7 +369,6 @@ export class AnotherPowerFlowCardEditor extends LitElement {
       }
     }
     next.entities = entities;
-    // Remove flat aliases if present so YAML stays clean
     delete next.pv_power;
     delete next.grid_power;
     delete next.battery_soc;
@@ -387,7 +405,6 @@ export class AnotherPowerFlowCardEditor extends LitElement {
       entity: raw?.entity || undefined,
       name: raw?.name ?? defaultName,
       icon: raw?.icon ?? preset.icon,
-      color: toOptionalRgb(raw?.color ?? preset.color),
       secondary_entity: raw?.secondary_entity || undefined,
       max_power: raw?.max_power ?? 0,
       threshold: raw?.threshold ?? DEFAULT_MIN_FLOW_WATTS,
@@ -409,7 +426,6 @@ export class AnotherPowerFlowCardEditor extends LitElement {
         schema: [
           { name: 'name', selector: { text: {} } },
           { name: 'icon', selector: { icon: {} } },
-          { name: 'color', selector: { color_rgb: {} } },
         ],
       },
       { name: 'secondary_entity', selector: anyEntitySel },
@@ -444,19 +460,32 @@ export class AnotherPowerFlowCardEditor extends LitElement {
     ];
   }
 
-  private _onExtraLoadChanged(index: 0 | 1, data: ExtraLoadFormData): void {
+  private _commitExtraLoad(index: 0 | 1, item: IndividualLoadConfig): void {
     const next = this._cloneBaseConfig();
     const list: IndividualLoadConfig[] = [...(next.individual ?? [])];
     while (list.length <= index) {
       list.push({});
     }
+    list[index] = item;
+    while (list.length > 0 && Object.keys(list[list.length - 1]).length === 0) {
+      list.pop();
+    }
+    if (list.length > 0) {
+      next.individual = list;
+    } else {
+      delete next.individual;
+    }
+    this._emitConfig(next);
+  }
 
+  private _onExtraLoadChanged(index: 0 | 1, data: ExtraLoadFormData): void {
+    const prev = this._config?.individual?.[index];
     const item: IndividualLoadConfig = {};
     if (data.entity?.trim()) item.entity = data.entity.trim();
     if (data.name?.trim()) item.name = data.name.trim();
     if (data.icon?.trim()) item.icon = data.icon.trim();
-    const hex = normalizeColor(data.color);
-    if (hex) item.color = hex;
+    const prevColor = normalizeColor(prev?.color);
+    if (prevColor) item.color = prevColor;
     if (data.secondary_entity?.trim()) item.secondary_entity = data.secondary_entity.trim();
     if (typeof data.max_power === 'number' && data.max_power > 0) item.max_power = data.max_power;
     if (typeof data.threshold === 'number' && data.threshold !== DEFAULT_MIN_FLOW_WATTS) {
@@ -466,20 +495,17 @@ export class AnotherPowerFlowCardEditor extends LitElement {
     if (data.show_home_percent === false) item.show_home_percent = false;
     if (data.subtract_from_home) item.subtract_from_home = true;
     if (data.invert_sign) item.invert_sign = true;
+    this._commitExtraLoad(index, item);
+  }
 
-    list[index] = item;
-
-    // Trim trailing completely empty slots
-    while (list.length > 0 && Object.keys(list[list.length - 1]).length === 0) {
-      list.pop();
-    }
-
-    if (list.length > 0) {
-      next.individual = list;
+  private _setExtraLoadColor(index: 0 | 1, hex: string | undefined): void {
+    const prev = { ...(this._config?.individual?.[index] ?? {}) };
+    if (hex) {
+      prev.color = hex;
     } else {
-      delete next.individual;
+      delete prev.color;
     }
-    this._emitConfig(next);
+    this._commitExtraLoad(index, prev);
   }
 
   private _clearExtraLoad(index: 0 | 1): void {
@@ -495,26 +521,19 @@ export class AnotherPowerFlowCardEditor extends LitElement {
   }
 
   // --- Section 4: Node Customizations ---
-  private _nodesData(): NodesFormData {
+  private _nodesData(): NodesTextIconFormData {
     const nodes = this._config?.nodes ?? {};
     return {
       pv_name: nodes.pv?.name ?? '',
       pv_icon: nodes.pv?.icon ?? '',
-      pv_color: toOptionalRgb(nodes.pv?.color),
       losses_name: nodes.losses?.name ?? '',
       losses_icon: nodes.losses?.icon ?? '',
-      losses_color: toOptionalRgb(nodes.losses?.color),
       grid_name: nodes.grid?.name ?? '',
       grid_icon: nodes.grid?.icon ?? '',
-      grid_color: toOptionalRgb(nodes.grid?.color),
-      grid_export_color: toOptionalRgb(nodes.grid?.export_color),
       home_name: nodes.home?.name ?? '',
       home_icon: nodes.home?.icon ?? '',
-      home_color: toOptionalRgb(nodes.home?.color),
       battery_name: nodes.battery?.name ?? '',
       battery_icon: nodes.battery?.icon ?? '',
-      battery_color: toOptionalRgb(nodes.battery?.color),
-      battery_discharge_color: toOptionalRgb(nodes.battery?.discharge_color),
     };
   }
 
@@ -526,31 +545,36 @@ export class AnotherPowerFlowCardEditor extends LitElement {
         schema: [
           { name: 'pv_name', selector: { text: {} } },
           { name: 'pv_icon', selector: { icon: {} } },
-          { name: 'pv_color', selector: { color_rgb: {} } },
           { name: 'losses_name', selector: { text: {} } },
           { name: 'losses_icon', selector: { icon: {} } },
-          { name: 'losses_color', selector: { color_rgb: {} } },
           { name: 'grid_name', selector: { text: {} } },
           { name: 'grid_icon', selector: { icon: {} } },
-          { name: 'grid_color', selector: { color_rgb: {} } },
-          { name: 'grid_export_color', selector: { color_rgb: {} } },
           { name: 'home_name', selector: { text: {} } },
           { name: 'home_icon', selector: { icon: {} } },
-          { name: 'home_color', selector: { color_rgb: {} } },
           { name: 'battery_name', selector: { text: {} } },
           { name: 'battery_icon', selector: { icon: {} } },
-          { name: 'battery_color', selector: { color_rgb: {} } },
-          { name: 'battery_discharge_color', selector: { color_rgb: {} } },
         ],
       },
     ];
   }
 
-  private _onNodesChanged(data: NodesFormData): void {
+  private _cleanupNodesObject(nodes: NodesCustomizationConfig): NodesCustomizationConfig | undefined {
+    const cleaned: NodesCustomizationConfig = {};
+    for (const key of ['pv', 'losses', 'grid', 'home', 'battery'] as const) {
+      const entry = nodes[key];
+      if (entry && Object.keys(entry).length > 0) {
+        cleaned[key] = entry as never;
+      }
+    }
+    return Object.keys(cleaned).length > 0 ? cleaned : undefined;
+  }
+
+  private _onNodesChanged(data: NodesTextIconFormData): void {
     const next = this._cloneBaseConfig();
+    const prev = next.nodes ?? {};
     const nodes: NodesCustomizationConfig = {};
 
-    const pvColor = normalizeColor(data.pv_color);
+    const pvColor = normalizeColor(prev.pv?.color);
     if (data.pv_name?.trim() || data.pv_icon?.trim() || pvColor) {
       nodes.pv = {};
       if (data.pv_name?.trim()) nodes.pv.name = data.pv_name.trim();
@@ -558,7 +582,7 @@ export class AnotherPowerFlowCardEditor extends LitElement {
       if (pvColor) nodes.pv.color = pvColor;
     }
 
-    const lossesColor = normalizeColor(data.losses_color);
+    const lossesColor = normalizeColor(prev.losses?.color);
     if (data.losses_name?.trim() || data.losses_icon?.trim() || lossesColor) {
       nodes.losses = {};
       if (data.losses_name?.trim()) nodes.losses.name = data.losses_name.trim();
@@ -566,8 +590,8 @@ export class AnotherPowerFlowCardEditor extends LitElement {
       if (lossesColor) nodes.losses.color = lossesColor;
     }
 
-    const gridColor = normalizeColor(data.grid_color);
-    const gridExport = normalizeColor(data.grid_export_color);
+    const gridColor = normalizeColor(prev.grid?.color);
+    const gridExport = normalizeColor(prev.grid?.export_color);
     if (data.grid_name?.trim() || data.grid_icon?.trim() || gridColor || gridExport) {
       nodes.grid = {};
       if (data.grid_name?.trim()) nodes.grid.name = data.grid_name.trim();
@@ -576,7 +600,7 @@ export class AnotherPowerFlowCardEditor extends LitElement {
       if (gridExport) nodes.grid.export_color = gridExport;
     }
 
-    const homeColor = normalizeColor(data.home_color);
+    const homeColor = normalizeColor(prev.home?.color);
     if (data.home_name?.trim() || data.home_icon?.trim() || homeColor) {
       nodes.home = {};
       if (data.home_name?.trim()) nodes.home.name = data.home_name.trim();
@@ -584,8 +608,8 @@ export class AnotherPowerFlowCardEditor extends LitElement {
       if (homeColor) nodes.home.color = homeColor;
     }
 
-    const battColor = normalizeColor(data.battery_color);
-    const battDis = normalizeColor(data.battery_discharge_color);
+    const battColor = normalizeColor(prev.battery?.color);
+    const battDis = normalizeColor(prev.battery?.discharge_color);
     if (data.battery_name?.trim() || data.battery_icon?.trim() || battColor || battDis) {
       nodes.battery = {};
       if (data.battery_name?.trim()) nodes.battery.name = data.battery_name.trim();
@@ -594,11 +618,29 @@ export class AnotherPowerFlowCardEditor extends LitElement {
       if (battDis) nodes.battery.discharge_color = battDis;
     }
 
-    if (Object.keys(nodes).length > 0) {
-      next.nodes = nodes;
+    const cleaned = this._cleanupNodesObject(nodes);
+    if (cleaned) next.nodes = cleaned;
+    else delete next.nodes;
+    this._emitConfig(next);
+  }
+
+  private _setNodeColor(
+    node: keyof NodesCustomizationConfig,
+    field: 'color' | 'export_color' | 'discharge_color',
+    hex: string | undefined,
+  ): void {
+    const next = this._cloneBaseConfig();
+    const nodes: NodesCustomizationConfig = { ...(next.nodes ?? {}) };
+    const entry = { ...(nodes[node] ?? {}) } as Record<string, unknown>;
+    if (hex) {
+      entry[field] = hex;
     } else {
-      delete next.nodes;
+      delete entry[field];
     }
+    nodes[node] = entry as never;
+    const cleaned = this._cleanupNodesObject(nodes);
+    if (cleaned) next.nodes = cleaned;
+    else delete next.nodes;
     this._emitConfig(next);
   }
 
@@ -757,7 +799,7 @@ export class AnotherPowerFlowCardEditor extends LitElement {
     this._emitConfig(next);
   }
 
-  // --- Section 6: Appearance ---
+  // --- Section 6: Appearance & Theme Colors ---
   private _appearanceData(): AppearanceFormData {
     const norm = normalizeConfig(this._config);
     return {
@@ -767,9 +809,6 @@ export class AnotherPowerFlowCardEditor extends LitElement {
       card_radius: norm.card_radius,
       outer_radius: norm.outer_radius,
       transparent_background: norm.transparent_background,
-      background_color: toOptionalRgb(this._config?.background_color),
-      card_background_color: toOptionalRgb(this._config?.card_background_color),
-      border_color: toOptionalRgb(this._config?.border_color),
       demo_mode: norm.demo_mode,
     };
   }
@@ -828,15 +867,6 @@ export class AnotherPowerFlowCardEditor extends LitElement {
         type: 'grid',
         name: '',
         schema: [
-          { name: 'background_color', selector: { color_rgb: {} } },
-          { name: 'card_background_color', selector: { color_rgb: {} } },
-          { name: 'border_color', selector: { color_rgb: {} } },
-        ],
-      },
-      {
-        type: 'grid',
-        name: '',
-        schema: [
           { name: 'transparent_background', selector: { boolean: {} } },
           { name: 'demo_mode', selector: { boolean: {} } },
         ],
@@ -869,30 +899,235 @@ export class AnotherPowerFlowCardEditor extends LitElement {
     if (data.transparent_background) next.transparent_background = true;
     else delete next.transparent_background;
 
-    const bgHex = normalizeColor(data.background_color);
-    if (bgHex) next.background_color = bgHex;
-    else delete next.background_color;
-
-    const cardBgHex = normalizeColor(data.card_background_color);
-    if (cardBgHex) next.card_background_color = cardBgHex;
-    else delete next.card_background_color;
-
-    const bdHex = normalizeColor(data.border_color);
-    if (bdHex) next.border_color = bdHex;
-    else delete next.border_color;
-
     if (data.demo_mode) next.demo_mode = true;
     else delete next.demo_mode;
 
     this._emitConfig(next);
   }
 
-  private _resetCustomColors(): void {
+  private _setThemeColorField(
+    field:
+      | 'background_color'
+      | 'card_background_color'
+      | 'border_color'
+      | 'background_color_dark'
+      | 'card_background_color_dark'
+      | 'border_color_dark'
+      | 'background_color_light'
+      | 'card_background_color_light'
+      | 'border_color_light',
+    hex: string | undefined,
+  ): void {
+    const next = this._cloneBaseConfig();
+    if (hex) {
+      next[field] = hex;
+    } else {
+      delete next[field];
+    }
+    this._emitConfig(next);
+  }
+
+  private _resetAllThemeColors(): void {
     const next = this._cloneBaseConfig();
     delete next.background_color;
     delete next.card_background_color;
     delete next.border_color;
+    delete next.background_color_dark;
+    delete next.card_background_color_dark;
+    delete next.border_color_dark;
+    delete next.background_color_light;
+    delete next.card_background_color_light;
+    delete next.border_color_light;
     this._emitConfig(next);
+  }
+
+  private _renderThemeColorsBlock(): TemplateResult {
+    const it = this._isItalian();
+    const norm = normalizeConfig(this._config);
+    const hasLegacyGlobal = Boolean(
+      norm.background_color || norm.card_background_color || norm.border_color,
+    );
+    const hasAnyThemeColor =
+      hasLegacyGlobal ||
+      Boolean(
+        norm.background_color_dark ||
+          norm.card_background_color_dark ||
+          norm.border_color_dark ||
+          norm.background_color_light ||
+          norm.card_background_color_light ||
+          norm.border_color_light,
+      );
+
+    return html`
+      <div class="color-group">
+        <div class="color-group-title">
+          ${it ? 'Colori Tema Scuro (Dark)' : 'Dark Theme Colors'}
+        </div>
+        ${this._renderColorControl(
+          it ? 'Sfondo canvas (Scuro)' : 'Canvas Background (Dark)',
+          norm.background_color_dark,
+          DARK_PALETTE.pageBg,
+          (hex) => this._setThemeColorField('background_color_dark', hex),
+          () => this._setThemeColorField('background_color_dark', undefined),
+        )}
+        ${this._renderColorControl(
+          it ? 'Sfondo riquadri (Scuro)' : 'Tile Background (Dark)',
+          norm.card_background_color_dark,
+          DARK_PALETTE.cardBg,
+          (hex) => this._setThemeColorField('card_background_color_dark', hex),
+          () => this._setThemeColorField('card_background_color_dark', undefined),
+        )}
+        ${this._renderColorControl(
+          it ? 'Bordi inattivi (Scuro)' : 'Idle Borders (Dark)',
+          norm.border_color_dark,
+          DARK_PALETTE.cardBorder,
+          (hex) => this._setThemeColorField('border_color_dark', hex),
+          () => this._setThemeColorField('border_color_dark', undefined),
+        )}
+      </div>
+
+      <div class="color-group">
+        <div class="color-group-title">
+          ${it ? 'Colori Tema Chiaro (Light)' : 'Light Theme Colors'}
+        </div>
+        ${this._renderColorControl(
+          it ? 'Sfondo canvas (Chiaro)' : 'Canvas Background (Light)',
+          norm.background_color_light,
+          LIGHT_PALETTE.pageBg,
+          (hex) => this._setThemeColorField('background_color_light', hex),
+          () => this._setThemeColorField('background_color_light', undefined),
+        )}
+        ${this._renderColorControl(
+          it ? 'Sfondo riquadri (Chiaro)' : 'Tile Background (Light)',
+          norm.card_background_color_light,
+          LIGHT_PALETTE.cardBg,
+          (hex) => this._setThemeColorField('card_background_color_light', hex),
+          () => this._setThemeColorField('card_background_color_light', undefined),
+        )}
+        ${this._renderColorControl(
+          it ? 'Bordi inattivi (Chiaro)' : 'Idle Borders (Light)',
+          norm.border_color_light,
+          LIGHT_PALETTE.cardBorder,
+          (hex) => this._setThemeColorField('border_color_light', hex),
+          () => this._setThemeColorField('border_color_light', undefined),
+        )}
+      </div>
+
+      ${hasLegacyGlobal
+        ? html`
+            <div class="color-group">
+              <div class="color-group-title">
+                ${it
+                  ? 'Override globali YAML (applicati a entrambi i temi)'
+                  : 'Global YAML Overrides (both themes)'}
+              </div>
+              ${norm.background_color
+                ? this._renderColorControl(
+                    it ? 'Sfondo globale (background_color)' : 'Global Background',
+                    norm.background_color,
+                    DARK_PALETTE.pageBg,
+                    (hex) => this._setThemeColorField('background_color', hex),
+                    () => this._setThemeColorField('background_color', undefined),
+                  )
+                : html``}
+              ${norm.card_background_color
+                ? this._renderColorControl(
+                    it ? 'Sfondo riquadri globale' : 'Global Tile Background',
+                    norm.card_background_color,
+                    DARK_PALETTE.cardBg,
+                    (hex) => this._setThemeColorField('card_background_color', hex),
+                    () => this._setThemeColorField('card_background_color', undefined),
+                  )
+                : html``}
+              ${norm.border_color
+                ? this._renderColorControl(
+                    it ? 'Bordi globali' : 'Global Border',
+                    norm.border_color,
+                    DARK_PALETTE.cardBorder,
+                    (hex) => this._setThemeColorField('border_color', hex),
+                    () => this._setThemeColorField('border_color', undefined),
+                  )
+                : html``}
+            </div>
+          `
+        : html``}
+
+      <div class="section-actions">
+        <button
+          type="button"
+          class="btn-secondary"
+          ?disabled=${!hasAnyThemeColor}
+          @click=${() => this._resetAllThemeColors()}
+        >
+          ${it ? '↺ Ripristina tutti gli sfondi/bordi default' : '↺ Reset All Background & Border Colors'}
+        </button>
+      </div>
+    `;
+  }
+
+  private _renderNodesColorsBlock(): TemplateResult {
+    const it = this._isItalian();
+    const norm = normalizeConfig(this._config);
+    const isLight =
+      norm.theme === 'light' || (norm.theme === 'auto' && this.hass?.themes?.darkMode === false);
+    const paletteDefaults = isLight ? LIGHT_PALETTE : DARK_PALETTE;
+
+    return html`
+      <div class="color-group">
+        <div class="color-group-title">
+          ${it ? 'Colori nodi (con reset singolo)' : 'Node Colors (individual reset)'}
+        </div>
+        ${this._renderColorControl(
+          it ? 'Solare' : 'Solar',
+          norm.nodes.pv.color,
+          paletteDefaults.pv,
+          (hex) => this._setNodeColor('pv', 'color', hex),
+          () => this._setNodeColor('pv', 'color', undefined),
+        )}
+        ${this._renderColorControl(
+          it ? 'Perdite' : 'Losses',
+          norm.nodes.losses.color,
+          paletteDefaults.losses,
+          (hex) => this._setNodeColor('losses', 'color', hex),
+          () => this._setNodeColor('losses', 'color', undefined),
+        )}
+        ${this._renderColorControl(
+          it ? 'Rete (Prelievo)' : 'Grid (Import)',
+          norm.nodes.grid.color,
+          paletteDefaults.gridIn,
+          (hex) => this._setNodeColor('grid', 'color', hex),
+          () => this._setNodeColor('grid', 'color', undefined),
+        )}
+        ${this._renderColorControl(
+          it ? 'Rete (Immissione)' : 'Grid (Export)',
+          norm.nodes.grid.export_color,
+          paletteDefaults.gridOut,
+          (hex) => this._setNodeColor('grid', 'export_color', hex),
+          () => this._setNodeColor('grid', 'export_color', undefined),
+        )}
+        ${this._renderColorControl(
+          it ? 'Casa' : 'Home',
+          norm.nodes.home.color,
+          paletteDefaults.home,
+          (hex) => this._setNodeColor('home', 'color', hex),
+          () => this._setNodeColor('home', 'color', undefined),
+        )}
+        ${this._renderColorControl(
+          it ? 'Batteria (Carica)' : 'Battery (Charge)',
+          norm.nodes.battery.color,
+          paletteDefaults.battChg,
+          (hex) => this._setNodeColor('battery', 'color', hex),
+          () => this._setNodeColor('battery', 'color', undefined),
+        )}
+        ${this._renderColorControl(
+          it ? 'Batteria (Scarica)' : 'Battery (Discharge)',
+          norm.nodes.battery.discharge_color,
+          paletteDefaults.battDis,
+          (hex) => this._setNodeColor('battery', 'discharge_color', hex),
+          () => this._setNodeColor('battery', 'discharge_color', undefined),
+        )}
+      </div>
+    `;
   }
 
   private _renderHaSection<T extends object>(
@@ -935,7 +1170,7 @@ export class AnotherPowerFlowCardEditor extends LitElement {
     return html`
       <div class="sections">
         <details class="section" open>
-          <summary>${it ? 'Entità principali' : 'Core Entities'}</summary>
+          <summary>${it ? '1. Entità principali' : '1. Core Entities'}</summary>
           <div class="section-body fallback-form">
             ${entityKeys.map(
               (key) => html`
@@ -959,7 +1194,7 @@ export class AnotherPowerFlowCardEditor extends LitElement {
 
         ${([0, 1] as const).map((idx) => {
           const data = idx === 0 ? extra0 : extra1;
-          const colorHex = normalizeColor(data.color, DEFAULT_EXTRA_LOADS[idx].color);
+          const customCol = normalizeColor(this._config?.individual?.[idx]?.color);
           return html`
             <details class="section">
               <summary>
@@ -1007,25 +1242,20 @@ export class AnotherPowerFlowCardEditor extends LitElement {
                     />
                   </label>
                 </div>
-                <label class="field">
-                  <span>${this._computeLabel({ name: 'color' })}</span>
-                  <input
-                    type="color"
-                    .value=${colorHex}
-                    @change=${(e: Event) =>
-                      this._onExtraLoadChanged(idx, {
-                        ...data,
-                        color: hexToRgbTuple((e.target as HTMLInputElement).value),
-                      })}
-                  />
-                </label>
+                ${this._renderColorControl(
+                  it ? 'Colore accento' : 'Accent Color',
+                  customCol,
+                  DEFAULT_EXTRA_LOADS[idx].color,
+                  (hex) => this._setExtraLoadColor(idx, hex),
+                  () => this._setExtraLoadColor(idx, undefined),
+                )}
               </div>
             </details>
           `;
         })}
 
         <details class="section">
-          <summary>${it ? 'Aspetto e Tema' : 'Appearance & Theme'}</summary>
+          <summary>${it ? 'Aspetto, Tema e Colori' : 'Appearance, Theme & Colors'}</summary>
           <div class="section-body fallback-form">
             <label class="field">
               <span>${this._computeLabel({ name: 'theme' })}</span>
@@ -1056,6 +1286,7 @@ export class AnotherPowerFlowCardEditor extends LitElement {
                 <option value="en">English</option>
               </select>
             </label>
+            ${this._renderThemeColorsBlock()}
           </div>
         </details>
       </div>
@@ -1074,11 +1305,6 @@ export class AnotherPowerFlowCardEditor extends LitElement {
     const it = this._isItalian();
     const extra0Configured = Boolean(this._config.individual?.[0]?.entity);
     const extra1Configured = Boolean(this._config.individual?.[1]?.entity);
-    const hasCustomColors = Boolean(
-      this._config.background_color ||
-        this._config.card_background_color ||
-        this._config.border_color,
-    );
 
     return html`
       <div class="sections">
@@ -1091,51 +1317,52 @@ export class AnotherPowerFlowCardEditor extends LitElement {
           </div>
         </details>
 
-        <details class="section">
-          <summary>
-            ${it ? '2. Carico Extra 1 (es. Auto / Wallbox)' : '2. Extra Load 1 (e.g. EV Charger)'}
-            ${extra0Configured
-              ? html`<span class="summary-tag">${this._config.individual?.[0]?.name || 'ON'}</span>`
-              : html``}
-          </summary>
-          <div class="section-body">
-            ${this._renderHaSection(this._extraLoadData(0), this._extraLoadSchema(), (val) =>
-              this._onExtraLoadChanged(0, val),
-            )}
-            ${this._config.individual?.[0]
-              ? html`
-                  <div class="section-actions">
-                    <button type="button" class="btn-secondary" @click=${() => this._clearExtraLoad(0)}>
-                      ${it ? 'Rimuovi Carico Extra 1' : 'Remove Extra Load 1'}
-                    </button>
-                  </div>
-                `
-              : html``}
-          </div>
-        </details>
-
-        <details class="section">
-          <summary>
-            ${it ? '3. Carico Extra 2 (es. Pompa di Calore)' : '3. Extra Load 2 (e.g. Heat Pump)'}
-            ${extra1Configured
-              ? html`<span class="summary-tag">${this._config.individual?.[1]?.name || 'ON'}</span>`
-              : html``}
-          </summary>
-          <div class="section-body">
-            ${this._renderHaSection(this._extraLoadData(1), this._extraLoadSchema(), (val) =>
-              this._onExtraLoadChanged(1, val),
-            )}
-            ${this._config.individual?.[1]
-              ? html`
-                  <div class="section-actions">
-                    <button type="button" class="btn-secondary" @click=${() => this._clearExtraLoad(1)}>
-                      ${it ? 'Rimuovi Carico Extra 2' : 'Remove Extra Load 2'}
-                    </button>
-                  </div>
-                `
-              : html``}
-          </div>
-        </details>
+        ${([0, 1] as const).map((idx) => {
+          const isConfigured = idx === 0 ? extra0Configured : extra1Configured;
+          const customColor = normalizeColor(this._config?.individual?.[idx]?.color);
+          const defaultColor = DEFAULT_EXTRA_LOADS[idx].color;
+          return html`
+            <details class="section">
+              <summary>
+                ${idx === 0
+                  ? it
+                    ? '2. Carico Extra 1 (es. Auto / Wallbox)'
+                    : '2. Extra Load 1 (e.g. EV Charger)'
+                  : it
+                    ? '3. Carico Extra 2 (es. Pompa di Calore)'
+                    : '3. Extra Load 2 (e.g. Heat Pump)'}
+                ${isConfigured
+                  ? html`<span class="summary-tag">${this._config?.individual?.[idx]?.name || 'ON'}</span>`
+                  : html``}
+              </summary>
+              <div class="section-body">
+                ${this._renderHaSection(this._extraLoadData(idx), this._extraLoadSchema(), (val) =>
+                  this._onExtraLoadChanged(idx, val),
+                )}
+                ${this._renderColorControl(
+                  it ? 'Colore accento carico' : 'Load Accent Color',
+                  customColor,
+                  defaultColor,
+                  (hex) => this._setExtraLoadColor(idx, hex),
+                  () => this._setExtraLoadColor(idx, undefined),
+                )}
+                ${this._config?.individual?.[idx]
+                  ? html`
+                      <div class="section-actions">
+                        <button
+                          type="button"
+                          class="btn-secondary"
+                          @click=${() => this._clearExtraLoad(idx)}
+                        >
+                          ${it ? `Rimuovi Carico Extra ${idx + 1}` : `Remove Extra Load ${idx + 1}`}
+                        </button>
+                      </div>
+                    `
+                  : html``}
+              </div>
+            </details>
+          `;
+        })}
 
         <details class="section">
           <summary>
@@ -1147,15 +1374,17 @@ export class AnotherPowerFlowCardEditor extends LitElement {
             ${this._renderHaSection(this._nodesData(), this._nodesSchema(), (val) =>
               this._onNodesChanged(val),
             )}
-            ${this._config.nodes
-              ? html`
-                  <div class="section-actions">
-                    <button type="button" class="btn-secondary" @click=${() => this._resetNodes()}>
-                      ${it ? 'Ripristina nodi predefiniti' : 'Reset Default Nodes'}
-                    </button>
-                  </div>
-                `
-              : html``}
+            ${this._renderNodesColorsBlock()}
+            <div class="section-actions">
+              <button
+                type="button"
+                class="btn-secondary"
+                ?disabled=${!this._config.nodes}
+                @click=${() => this._resetNodes()}
+              >
+                ${it ? '↺ Ripristina tutti i nodi predefiniti' : '↺ Reset All Nodes to Default'}
+              </button>
+            </div>
           </div>
         </details>
 
@@ -1172,25 +1401,13 @@ export class AnotherPowerFlowCardEditor extends LitElement {
 
         <details class="section">
           <summary>
-            ${it ? '6. Aspetto, Tema e Bordi' : '6. Appearance, Theme & Radius'}
+            ${it ? '6. Aspetto, Tema e Colori' : '6. Appearance, Theme & Colors'}
           </summary>
           <div class="section-body">
             ${this._renderHaSection(this._appearanceData(), this._appearanceSchema(), (val) =>
               this._onAppearanceChanged(val),
             )}
-            ${hasCustomColors
-              ? html`
-                  <div class="section-actions">
-                    <button
-                      type="button"
-                      class="btn-secondary"
-                      @click=${() => this._resetCustomColors()}
-                    >
-                      ${it ? 'Ripristina colori tema' : 'Reset Theme Colors'}
-                    </button>
-                  </div>
-                `
-              : html``}
+            ${this._renderThemeColorsBlock()}
           </div>
         </details>
       </div>
@@ -1263,6 +1480,88 @@ export class AnotherPowerFlowCardEditor extends LitElement {
       width: 100%;
     }
 
+    .color-group {
+      border: 1px solid var(--divider-color, rgba(148, 163, 184, 0.24));
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: grid;
+      gap: 8px;
+    }
+
+    .color-group-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--secondary-text-color, #94a3b8);
+      letter-spacing: 0.02em;
+    }
+
+    .color-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 4px 0;
+    }
+
+    .color-meta {
+      display: grid;
+      gap: 2px;
+    }
+
+    .color-label {
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .color-hex {
+      font-family: monospace;
+      font-size: 11px;
+      color: var(--secondary-text-color, #94a3b8);
+    }
+
+    .color-hex.is-custom {
+      color: var(--primary-color, #38bdf8);
+      font-weight: 600;
+    }
+
+    .color-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .color-picker {
+      width: 40px;
+      height: 28px;
+      padding: 1px 2px;
+      border-radius: 6px;
+      border: 1px solid var(--divider-color, #475569);
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .btn-reset {
+      padding: 4px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--divider-color, #475569);
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-reset:hover:not(:disabled) {
+      border-color: var(--primary-color, #38bdf8);
+      color: var(--primary-color, #38bdf8);
+    }
+
+    .btn-reset:disabled {
+      opacity: 0.38;
+      cursor: default;
+    }
+
     .section-actions {
       display: flex;
       justify-content: flex-end;
@@ -1279,8 +1578,13 @@ export class AnotherPowerFlowCardEditor extends LitElement {
       cursor: pointer;
     }
 
-    .btn-secondary:hover {
+    .btn-secondary:hover:not(:disabled) {
       border-color: var(--primary-color, #38bdf8);
+    }
+
+    .btn-secondary:disabled {
+      opacity: 0.4;
+      cursor: default;
     }
 
     .fallback-form {
@@ -1308,12 +1612,6 @@ export class AnotherPowerFlowCardEditor extends LitElement {
       background: transparent;
       color: inherit;
       font: inherit;
-    }
-
-    .field input[type='color'] {
-      padding: 2px 4px;
-      height: 34px;
-      width: 72px;
     }
   `;
 }

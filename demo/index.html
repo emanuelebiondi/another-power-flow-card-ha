@@ -44,6 +44,23 @@
         color: #cbd5e1;
         font-weight: 600;
       }
+      .playground {
+        max-width: 980px;
+        margin: 28px auto 0;
+        padding: 18px;
+        border-radius: 14px;
+        background: #0f1520;
+        border: 1px solid #263144;
+        display: grid;
+        grid-template-columns: 1fr 440px;
+        gap: 20px;
+        align-items: start;
+      }
+      @media (max-width: 900px) {
+        .playground {
+          grid-template-columns: 1fr;
+        }
+      }
       #event-log {
         max-width: 1420px;
         margin: 20px auto 0;
@@ -53,13 +70,15 @@
         border: 1px solid #263144;
         font-family: monospace;
         font-size: 12px;
+        white-space: pre-wrap;
+        word-break: break-word;
       }
     </style>
   </head>
   <body>
     <header>
       <h1>another-power-flow-card-ha — Live Preview</h1>
-      <p>Clicca qualsiasi card per verificare hass-more-info. La card #3 include i 2 carichi extra configurabili (Auto EV + Pompa di Calore).</p>
+      <p>Clicca qualsiasi card per verificare hass-more-info. In basso puoi testare l'Editor Visuale, i colori Light/Dark e i pulsanti ↺ Default.</p>
     </header>
 
     <div class="grid">
@@ -74,6 +93,17 @@
       <div class="panel">
         <h2>3. Tema Scuro — Sera + 2 Carichi Extra (EV + Pompa Calore)</h2>
         <another-power-flow-card-ha id="card-dark-extra"></another-power-flow-card-ha>
+      </div>
+    </div>
+
+    <div class="playground">
+      <div>
+        <h2>Editor Visuale (Test Colori Light/Dark &amp; Reset)</h2>
+        <div id="editor-host" style="margin-top: 10px;"></div>
+      </div>
+      <div>
+        <h2>Anteprima Live dall'Editor</h2>
+        <another-power-flow-card-ha id="card-live" style="margin-top: 10px;"></another-power-flow-card-ha>
       </div>
     </div>
 
@@ -92,6 +122,7 @@
       };
 
       const dayHass = (darkMode) => ({
+        language: 'it',
         themes: { darkMode },
         states: {
           'sensor.inverter_pv_power': { entity_id: 'sensor.inverter_pv_power', state: '3420', attributes: { unit_of_measurement: 'W' } },
@@ -104,6 +135,7 @@
       });
 
       const extraHass = {
+        language: 'it',
         themes: { darkMode: true },
         states: {
           'sensor.inverter_pv_power': { entity_id: 'sensor.inverter_pv_power', state: '2650', attributes: { unit_of_measurement: 'W' } },
@@ -149,7 +181,28 @@
       });
       c3.hass = extraHass;
 
+      const CardClass = customElements.get('another-power-flow-card-ha');
+      const liveCard = document.getElementById('card-live');
+      const editorEl = CardClass.getConfigElement();
+      const liveHass = dayHass(true);
+      const initialConfig = {
+        type: 'custom:another-power-flow-card-ha',
+        entities: baseEntities,
+        theme: 'auto',
+      };
+      liveCard.setConfig(initialConfig);
+      liveCard.hass = liveHass;
+      editorEl.hass = liveHass;
+      editorEl.setConfig(initialConfig);
+      document.getElementById('editor-host').appendChild(editorEl);
+
       const log = document.getElementById('event-log');
+      editorEl.addEventListener('config-changed', (ev) => {
+        const nextCfg = ev.detail.config;
+        liveCard.setConfig(nextCfg);
+        log.textContent = 'config-changed: ' + JSON.stringify(nextCfg);
+      });
+
       window.addEventListener('hass-more-info', (ev) => {
         log.textContent = 'hass-more-info: ' + JSON.stringify(ev.detail);
       });

@@ -12,8 +12,10 @@ import './editor';
 import {
   buildLayoutPlan,
   computeFlowState,
+  normalizeColor,
   normalizeConfig,
   pillRectAtPhase,
+  relativeLuminance,
   resolvePalette,
   stepPillPhase,
 } from './flow';
@@ -934,9 +936,39 @@ export class AnotherPowerFlowCardHa extends LitElement {
     `;
   }
 
+  private _detectAutoDarkFallback(): boolean {
+    if (
+      typeof window !== 'undefined' &&
+      typeof getComputedStyle === 'function' &&
+      this.isConnected
+    ) {
+      const style = getComputedStyle(this);
+      const raw =
+        style.getPropertyValue('--card-background-color').trim() ||
+        style.getPropertyValue('--primary-background-color').trim();
+      const rgbMatch = raw.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+      if (rgbMatch) {
+        const hex = normalizeColor([
+          Number(rgbMatch[1]),
+          Number(rgbMatch[2]),
+          Number(rgbMatch[3]),
+        ]);
+        if (hex) {
+          return relativeLuminance(hex) < 0.35;
+        }
+      } else {
+        const hex = normalizeColor(raw);
+        if (hex) {
+          return relativeLuminance(hex) < 0.35;
+        }
+      }
+    }
+    return this._prefersDark;
+  }
+
   protected render(): TemplateResult {
     const config = this._normalizedConfig;
-    const palette = resolvePalette(this.hass, config, this._prefersDark);
+    const palette = resolvePalette(this.hass, config, this._detectAutoDarkFallback());
     const flow = computeFlowState(this.hass, config, palette);
     const plan = buildLayoutPlan(config, palette, flow.extraLoads);
 
@@ -945,13 +977,14 @@ export class AnotherPowerFlowCardHa extends LitElement {
 
     const cardBg = config.transparent_background ? 'transparent' : palette.pageBg;
     const cardBorder = config.transparent_background ? 'none' : `1px solid ${palette.cardBorder}`;
+    const haBorderColor = config.transparent_background ? 'transparent' : palette.cardBorder;
 
     const idleSegments = plan.segments.filter((seg) => !flow.activeTracks[seg.key]);
     const activeSegments = plan.segments.filter((seg) => flow.activeTracks[seg.key]);
 
     return html`
       <ha-card
-        style=${`--apf-bg:${cardBg};--apf-border:${cardBorder};--apf-radius:${config.outer_radius}px;--apf-text:${palette.textPrimary};--apf-muted:${palette.textMuted};--apf-divider:${palette.cardBorder};`}
+        style=${`--ha-card-background:${cardBg};--ha-card-border-color:${haBorderColor};--apf-bg:${cardBg};--apf-border:${cardBorder};--apf-radius:${config.outer_radius}px;--apf-text:${palette.textPrimary};--apf-muted:${palette.textMuted};--apf-divider:${palette.cardBorder};`}
         class=${config.transparent_background ? 'transparent' : ''}
       >
         ${config.title ? html`<div class="card-header">${config.title}</div>` : html``}

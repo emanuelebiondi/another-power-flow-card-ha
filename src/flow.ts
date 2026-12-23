@@ -118,6 +118,15 @@ export function mixHex(fgHex: string, bgHex: string, fgWeight: number): string {
   return `#${[r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
 }
 
+export function relativeLuminance(hex: string): number {
+  const [r8, g8, b8] = hexToRgbTuple(hex);
+  const toLinear = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * toLinear(r8) + 0.7152 * toLinear(g8) + 0.0722 * toLinear(b8);
+}
+
 function normalizeIndividualLoad(
   raw: IndividualLoadConfig | undefined,
   index: 0 | 1,
@@ -266,6 +275,12 @@ export function normalizeConfig(
     background_color: normalizeColor(cfg.background_color),
     card_background_color: normalizeColor(cfg.card_background_color),
     border_color: normalizeColor(cfg.border_color),
+    background_color_dark: normalizeColor(cfg.background_color_dark),
+    card_background_color_dark: normalizeColor(cfg.card_background_color_dark),
+    border_color_dark: normalizeColor(cfg.border_color_dark),
+    background_color_light: normalizeColor(cfg.background_color_light),
+    card_background_color_light: normalizeColor(cfg.card_background_color_light),
+    border_color_light: normalizeColor(cfg.border_color_light),
     demo_mode: Boolean(cfg.demo_mode),
   };
 }
@@ -415,14 +430,34 @@ export function resolvePalette(
   }
   const base = isLight ? { ...LIGHT_PALETTE } : { ...DARK_PALETTE };
 
-  if (config.background_color) {
-    base.pageBg = config.background_color;
+  const customPageBg = isLight
+    ? config.background_color_light || config.background_color
+    : config.background_color_dark || config.background_color;
+  const customCardBg = isLight
+    ? config.card_background_color_light || config.card_background_color
+    : config.card_background_color_dark || config.card_background_color;
+  const customBorder = isLight
+    ? config.border_color_light || config.border_color
+    : config.border_color_dark || config.border_color;
+
+  if (customPageBg) {
+    base.pageBg = customPageBg;
   }
-  if (config.card_background_color) {
-    base.cardBg = config.card_background_color;
+  if (customCardBg) {
+    base.cardBg = customCardBg;
+    // Keep text, tracks, and idle pills readable if a custom card bg reverses luminance
+    const cardIsLight = relativeLuminance(customCardBg) >= 0.35;
+    if (cardIsLight !== isLight) {
+      const textSource = cardIsLight ? LIGHT_PALETTE : DARK_PALETTE;
+      base.textPrimary = textSource.textPrimary;
+      base.textMuted = textSource.textMuted;
+      base.barTrack = textSource.barTrack;
+      base.pillIdleBg = textSource.pillIdleBg;
+      base.trackIdle = textSource.trackIdle;
+    }
   }
-  if (config.border_color) {
-    base.cardBorder = config.border_color;
+  if (customBorder) {
+    base.cardBorder = customBorder;
   }
 
   const trackWeight = isLight ? 0.45 : 0.32;

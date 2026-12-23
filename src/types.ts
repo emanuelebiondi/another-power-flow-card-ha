@@ -106,6 +106,12 @@ export interface AnotherPowerFlowCardConfig {
   background_color?: ColorValue;
   card_background_color?: ColorValue;
   border_color?: ColorValue;
+  background_color_dark?: ColorValue;
+  card_background_color_dark?: ColorValue;
+  border_color_dark?: ColorValue;
+  background_color_light?: ColorValue;
+  card_background_color_light?: ColorValue;
+  border_color_light?: ColorValue;
   demo_mode?: boolean;
 }
 
@@ -159,6 +165,12 @@ export interface NormalizedConfig {
   background_color: string;
   card_background_color: string;
   border_color: string;
+  background_color_dark: string;
+  card_background_color_dark: string;
+  border_color_dark: string;
+  background_color_light: string;
+  card_background_color_light: string;
+  border_color_light: string;
   demo_mode: boolean;
 }
 

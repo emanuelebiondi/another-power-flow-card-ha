@@ -163,7 +163,9 @@ card_radius: 18
 | `animate_dots` / `flow_speed` | `boolean` / `number` | `true` / `1` | Abilita animazione 60 fps e moltiplicatore velocità (`0.25–3.0`). |
 | `card_radius` / `outer_radius` | `number` | `20` | Raggio angoli (`0–32 px`) per riquadri interni e card esterna. |
 | `transparent_background` | `boolean` | `false` | Rende trasparente lo sfondo e il bordo della card esterna. |
-| `background_color` / `card_background_color` / `border_color` | `string \| [r,g,b]` | tema | Colori personalizzati per canvas, riquadri e bordi inattivi. |
+| `background_color_dark` / `card_background_color_dark` / `border_color_dark` | `string \| [r,g,b]` | tema scuro | Colori personalizzati applicati solo quando è attivo il tema **Scuro**. |
+| `background_color_light` / `card_background_color_light` / `border_color_light` | `string \| [r,g,b]` | tema chiaro | Colori personalizzati applicati solo quando è attivo il tema **Chiaro**. |
+| `background_color` / `card_background_color` / `border_color` | `string \| [r,g,b]` | tema | Override globale opzionale (con contrasto testo automatico). |
 | `demo_mode` | `boolean` | `false` | Mostra dati simulati (attivo automaticamente se nessuna entità è configurata). |
 
 ### Convenzione dei Segni

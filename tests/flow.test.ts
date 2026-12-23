@@ -345,4 +345,38 @@ describe('theme palette & custom node colors', () => {
     expect(customPal.pv).toBe('#FACC15');
     expect(customPal.pvTrack).not.toBe(DARK_PALETTE.pvTrack);
   });
+
+  it('scopes dark/light background overrides per theme and auto-adjusts text contrast', () => {
+    const hassLight = makeHass({}, false);
+    const hassDark = makeHass({}, true);
+
+    const scopedCfg = normalizeConfig({
+      theme: 'auto',
+      background_color_dark: '#05070B',
+      card_background_color_dark: '#111827',
+      border_color_dark: '#1F2937',
+      background_color_light: '#F8FAFC',
+      card_background_color_light: '#FFFFFF',
+      border_color_light: '#E2E8F0',
+    });
+
+    const darkRes = resolvePalette(hassDark, scopedCfg);
+    expect(darkRes.isLight).toBe(false);
+    expect(darkRes.pageBg).toBe('#05070B');
+    expect(darkRes.cardBg).toBe('#111827');
+    expect(darkRes.cardBorder).toBe('#1F2937');
+
+    const lightRes = resolvePalette(hassLight, scopedCfg);
+    expect(lightRes.isLight).toBe(true);
+    expect(lightRes.pageBg).toBe('#F8FAFC');
+    expect(lightRes.cardBg).toBe('#FFFFFF');
+    expect(lightRes.cardBorder).toBe('#E2E8F0');
+
+    // Global light card background in dark mode must flip textPrimary to dark for legibility
+    const reversedContrast = resolvePalette(
+      hassDark,
+      normalizeConfig({ theme: 'dark', card_background_color: '#FFFFFF' }),
+    );
+    expect(reversedContrast.textPrimary).toBe(LIGHT_PALETTE.textPrimary);
+  });
 });
