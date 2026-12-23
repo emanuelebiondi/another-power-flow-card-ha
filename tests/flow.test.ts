@@ -27,6 +27,7 @@ import {
   parseEntityWatts,
   pillRectAtPhase,
   polylineLength,
+  resolveOuterSurface,
   resolvePalette,
   stepPillPhase,
 } from '../src/flow';
@@ -338,6 +339,10 @@ describe('theme palette & custom node colors', () => {
     expect(resolvePalette(hassLight, normalizeConfig({ theme: 'auto' }))).toEqual(LIGHT_PALETTE);
     expect(LIGHT_PALETTE.pageBg).toBe('#FFFFFF');
     expect(resolvePalette(hassDark, normalizeConfig({ theme: 'auto' }))).toEqual(DARK_PALETTE);
+    expect(DARK_PALETTE.pageBg).toBe('#1C1C1C');
+    expect(DARK_PALETTE.cardBg).toBe('#242424');
+    expect(DARK_PALETTE.textPrimary).toBe('#E1E1E1');
+    expect(DARK_PALETTE.textMuted).toBe('#9B9B9B');
 
     const customCfg = normalizeConfig({
       theme: 'dark',
@@ -382,5 +387,15 @@ describe('theme palette & custom node colors', () => {
       normalizeConfig({ theme: 'dark', card_background_color: '#FFFFFF' }),
     );
     expect(reversedContrast.textPrimary).toBe(LIGHT_PALETTE.textPrimary);
+
+    // Outer surface inherits HA theme variables in auto mode, and forces palette hex in explicit modes
+    const autoSurface = resolveOuterSurface(normalizeConfig({ theme: 'auto' }), DARK_PALETTE);
+    expect(autoSurface.background).toContain('var(--ha-card-background');
+    expect(autoSurface.background).toContain('#1C1C1C');
+    expect(autoSurface.haCardBackgroundOverride).toBe('');
+
+    const forcedDarkSurface = resolveOuterSurface(normalizeConfig({ theme: 'dark' }), DARK_PALETTE);
+    expect(forcedDarkSurface.background).toBe('#1C1C1C');
+    expect(forcedDarkSurface.haCardBackgroundOverride).toBe('#1C1C1C');
   });
 });

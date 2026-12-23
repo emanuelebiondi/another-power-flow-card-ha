@@ -160,13 +160,13 @@ export const CORE_SEGMENT_MAP: Record<
 
 export const DARK_PALETTE: FlowPalette = {
   isLight: false,
-  pageBg: '#0B0F17',
-  cardBg: '#131924',
-  cardBorder: '#263144',
-  textPrimary: '#F8FAFC',
-  textMuted: '#8E9BAE',
-  trackIdle: '#222B3B',
-  barTrack: '#1E293B',
+  pageBg: '#1C1C1C',
+  cardBg: '#242424',
+  cardBorder: '#363636',
+  textPrimary: '#E1E1E1',
+  textMuted: '#9B9B9B',
+  trackIdle: '#2F2F2F',
+  barTrack: '#2F2F2F',
   pv: '#F59E0B',
   pvTrack: '#5B3D0E',
   losses: '#A3E635',
@@ -178,8 +178,8 @@ export const DARK_PALETTE: FlowPalette = {
   gridOut: '#A855F7',
   gridOutTrack: '#432066',
   pillOutBg: '#321B4B',
-  gridBattPill: '#E2E8F0',
-  gridBattTrack: '#334155',
+  gridBattPill: '#E1E1E1',
+  gridBattTrack: '#454545',
   battChg: '#10B981',
   battChgText: '#34D399',
   battChgPower: '#34D399',
@@ -189,7 +189,7 @@ export const DARK_PALETTE: FlowPalette = {
   battDisTrack: '#0E4A5A',
   pillDisBg: '#103538',
   battIdleBar: '#38BDF8',
-  pillIdleBg: '#1E293B',
+  pillIdleBg: '#2E2E2E',
 };
 
 export const LIGHT_PALETTE: FlowPalette = {

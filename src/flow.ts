@@ -500,6 +500,68 @@ export function resolvePalette(
   return base;
 }
 
+export interface OuterSurfaceStyle {
+  background: string;
+  border: string;
+  divider: string;
+  haCardBackgroundOverride: string;
+  haCardBorderOverride: string;
+}
+
+export function resolveOuterSurface(
+  config: Pick<
+    NormalizedConfig,
+    | 'theme'
+    | 'transparent_background'
+    | 'background_color'
+    | 'background_color_dark'
+    | 'background_color_light'
+    | 'border_color'
+    | 'border_color_dark'
+    | 'border_color_light'
+  >,
+  palette: Pick<FlowPalette, 'isLight' | 'pageBg' | 'cardBorder'>,
+): OuterSurfaceStyle {
+  if (config.transparent_background) {
+    return {
+      background: 'transparent',
+      border: 'none',
+      divider: palette.cardBorder,
+      haCardBackgroundOverride: 'transparent',
+      haCardBorderOverride: 'transparent',
+    };
+  }
+
+  const hasCustomPageBg = Boolean(
+    palette.isLight
+      ? config.background_color_light || config.background_color
+      : config.background_color_dark || config.background_color,
+  );
+  const hasCustomBorder = Boolean(
+    palette.isLight
+      ? config.border_color_light || config.border_color
+      : config.border_color_dark || config.border_color,
+  );
+
+  const followHaVars = config.theme === 'auto';
+  const background =
+    followHaVars && !hasCustomPageBg
+      ? `var(--ha-card-background, var(--card-background-color, ${palette.pageBg}))`
+      : palette.pageBg;
+  const borderColor =
+    followHaVars && !hasCustomBorder
+      ? `var(--ha-card-border-color, var(--divider-color, ${palette.cardBorder}))`
+      : palette.cardBorder;
+
+  return {
+    background,
+    border: `1px solid ${borderColor}`,
+    divider: borderColor,
+    haCardBackgroundOverride: followHaVars && !hasCustomPageBg ? '' : palette.pageBg,
+    haCardBorderOverride: followHaVars && !hasCustomBorder ? '' : palette.cardBorder,
+  };
+}
+
 export function computeHomeMixSegments(
   homeWatts: number,
   solarToHome: number,

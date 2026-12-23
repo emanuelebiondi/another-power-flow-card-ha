@@ -16,6 +16,7 @@ import {
   normalizeConfig,
   pillRectAtPhase,
   relativeLuminance,
+  resolveOuterSurface,
   resolvePalette,
   stepPillPhase,
 } from './flow';
@@ -978,16 +979,26 @@ export class AnotherPowerFlowCardHa extends LitElement {
     this._latestFlow = flow;
     this._latestSegments = plan.segments;
 
-    const cardBg = config.transparent_background ? 'transparent' : palette.pageBg;
-    const cardBorder = config.transparent_background ? 'none' : `1px solid ${palette.cardBorder}`;
-    const haBorderColor = config.transparent_background ? 'transparent' : palette.cardBorder;
+    const surface = resolveOuterSurface(config, palette);
+    const hostStyles = [
+      surface.haCardBackgroundOverride ? `--ha-card-background:${surface.haCardBackgroundOverride}` : '',
+      surface.haCardBorderOverride ? `--ha-card-border-color:${surface.haCardBorderOverride}` : '',
+      `--apf-bg:${surface.background}`,
+      `--apf-border:${surface.border}`,
+      `--apf-radius:${config.outer_radius}px`,
+      `--apf-text:${palette.textPrimary}`,
+      `--apf-muted:${palette.textMuted}`,
+      `--apf-divider:${surface.divider}`,
+    ]
+      .filter(Boolean)
+      .join(';');
 
     const idleSegments = plan.segments.filter((seg) => !flow.activeTracks[seg.key]);
     const activeSegments = plan.segments.filter((seg) => flow.activeTracks[seg.key]);
 
     return html`
       <ha-card
-        style=${`--ha-card-background:${cardBg};--ha-card-border-color:${haBorderColor};--apf-bg:${cardBg};--apf-border:${cardBorder};--apf-radius:${config.outer_radius}px;--apf-text:${palette.textPrimary};--apf-muted:${palette.textMuted};--apf-divider:${palette.cardBorder};`}
+        style=${hostStyles}
         class=${config.transparent_background ? 'transparent' : ''}
       >
         ${config.title ? html`<div class="card-header">${config.title}</div>` : html``}
@@ -1071,11 +1082,11 @@ export class AnotherPowerFlowCardHa extends LitElement {
     ha-card {
       display: block;
       width: 100%;
-      background: var(--apf-bg, #0b0f17);
-      border: var(--apf-border, 1px solid #263144);
+      background: var(--apf-bg, #1c1c1c);
+      border: var(--apf-border, 1px solid #363636);
       border-radius: var(--apf-radius, var(--ha-card-border-radius, 20px));
       overflow: hidden;
-      color: var(--apf-text, #f8fafc);
+      color: var(--apf-text, #e1e1e1);
       position: relative;
       box-sizing: border-box;
     }
@@ -1088,8 +1099,8 @@ export class AnotherPowerFlowCardHa extends LitElement {
       padding: 12px 16px 10px;
       font-size: 16px;
       font-weight: 600;
-      color: var(--apf-text, #f8fafc);
-      border-bottom: 1px solid var(--apf-divider, #263144);
+      color: var(--apf-text, #e1e1e1);
+      border-bottom: 1px solid var(--apf-divider, #363636);
     }
 
     .flow-container {
@@ -1106,8 +1117,8 @@ export class AnotherPowerFlowCardHa extends LitElement {
       letter-spacing: 0.08em;
       padding: 2px 7px;
       border-radius: 999px;
-      color: var(--apf-muted, #8e9bae);
-      border: 1px solid var(--apf-divider, #263144);
+      color: var(--apf-muted, #9b9b9b);
+      border: 1px solid var(--apf-divider, #363636);
       opacity: 0.85;
       pointer-events: none;
       z-index: 1;
@@ -1177,8 +1188,8 @@ if (typeof window !== 'undefined') {
 
   console.info(
     `%c ANOTHER-POWER-FLOW-CARD-HA %c v${CARD_VERSION} `,
-    'color: #0B0F17; background: #22D3EE; font-weight: 700; border-radius: 3px 0 0 3px;',
-    'color: #F8FAFC; background: #131924; font-weight: 600; border-radius: 0 3px 3px 0;',
+    'color: #1C1C1C; background: #22D3EE; font-weight: 700; border-radius: 3px 0 0 3px;',
+    'color: #E1E1E1; background: #242424; font-weight: 600; border-radius: 0 3px 3px 0;',
   );
 }
 

@@ -831,7 +831,7 @@ export class AnotherPowerFlowCardEditor extends LitElement {
                     value: 'auto',
                     label: it ? 'Automatico (Home Assistant)' : 'Auto (Home Assistant)',
                   },
-                  { value: 'dark', label: it ? 'Scuro (#0B0F17)' : 'Dark (#0B0F17)' },
+                  { value: 'dark', label: it ? 'Scuro (#1C1C1C)' : 'Dark (#1C1C1C)' },
                   { value: 'light', label: it ? 'Chiaro (#FFFFFF)' : 'Light (#FFFFFF)' },
                 ],
               },
