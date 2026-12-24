@@ -1,7 +1,10 @@
 import {
+  BATTERY_BOX_BY_WIDTH,
+  BATTERY_LOW_SOC_THRESHOLD,
   CARD_BOXES,
   CORE_SEGMENT_MAP,
   DARK_PALETTE,
+  DEFAULT_BATTERY_WIDTH,
   DEFAULT_CARD_RADIUS,
   DEFAULT_EXTRA_LOADS,
   DEFAULT_GRID_IMPORT_THRESHOLD_WATTS,
@@ -21,6 +24,7 @@ import {
 import type {
   AnotherPowerFlowCardConfig,
   BatteryMode,
+  BatteryWidth,
   CardBoxGeometry,
   CardLanguage,
   ColorValue,
@@ -78,6 +82,24 @@ function isValidPowerFormat(value: unknown): value is PowerFormat {
 
 function isValidLanguage(value: unknown): value is CardLanguage {
   return value === 'it' || value === 'en';
+}
+
+export function parseBatteryWidth(value: unknown): BatteryWidth {
+  if (value === 272 || value === '272' || value === 'centered') return 272;
+  if (value === 354 || value === '354' || value === 'left') return 354;
+  if (value === 452 || value === '452' || value === 'full') return 452;
+  return DEFAULT_BATTERY_WIDTH;
+}
+
+export function getBatteryBox(
+  width: BatteryWidth = DEFAULT_BATTERY_WIDTH,
+  cardRadius = DEFAULT_CARD_RADIUS,
+): CardBoxGeometry {
+  const base = BATTERY_BOX_BY_WIDTH[width] ?? BATTERY_BOX_BY_WIDTH[DEFAULT_BATTERY_WIDTH];
+  return {
+    ...base,
+    radius: Math.min(32, cardRadius + 2),
+  };
 }
 
 export function normalizeColor(value: ColorValue | undefined, fallback = ''): string {
@@ -170,6 +192,11 @@ export function normalizeConfig(
     grid_power: pickString(nested.grid_power, cfg.grid_power, cfg.grid_power_entity),
     battery_soc: pickString(nested.battery_soc, cfg.battery_soc, cfg.battery_soc_entity),
     battery_power: pickString(nested.battery_power, cfg.battery_power, cfg.battery_power_entity),
+    battery_autonomy: pickString(
+      nested.battery_autonomy,
+      cfg.battery_autonomy,
+      cfg.battery_autonomy_entity,
+    ),
     load_power: pickString(nested.load_power, cfg.load_power, cfg.load_power_entity),
     inverter_losses: pickString(
       nested.inverter_losses,
@@ -248,6 +275,13 @@ export function normalizeConfig(
       ? clamp(cfg.outer_radius, 0, 32)
       : DEFAULT_OUTER_RADIUS;
 
+  const batteryCapacityKwh =
+    typeof cfg.battery_capacity_kwh === 'number' &&
+    Number.isFinite(cfg.battery_capacity_kwh) &&
+    cfg.battery_capacity_kwh > 0
+      ? cfg.battery_capacity_kwh
+      : 0;
+
   return {
     title: typeof cfg.title === 'string' ? cfg.title.trim() : '',
     entities,
@@ -256,6 +290,8 @@ export function normalizeConfig(
     show_solar: cfg.show_solar !== false,
     show_losses: cfg.show_losses !== false,
     show_battery: cfg.show_battery !== false,
+    battery_width: parseBatteryWidth(cfg.battery_width),
+    battery_capacity_kwh: batteryCapacityKwh,
     show_home_mix_bar: cfg.show_home_mix_bar !== false,
     show_battery_bar: cfg.show_battery_bar !== false,
     show_status_pills: cfg.show_status_pills !== false,
@@ -452,6 +488,7 @@ export function resolvePalette(
       base.textPrimary = textSource.textPrimary;
       base.textMuted = textSource.textMuted;
       base.barTrack = textSource.barTrack;
+      base.wellBg = textSource.wellBg;
       base.pillIdleBg = textSource.pillIdleBg;
       base.trackIdle = textSource.trackIdle;
     }
@@ -647,10 +684,357 @@ export function computeHomeMixSegments(
   return segments;
 }
 
+export function formatHoursDuration(hours: number): string {
+  const totalMins = Math.max(0, Math.round(hours * 60));
+  const h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  if (h <= 0) {
+    return `${m}m`;
+  }
+  if (m === 0) {
+    return `${h}h`;
+  }
+  return `${h}h ${String(m).padStart(2, '0')}m`;
+}
+
+export function formatEndClock(
+  hours: number,
+  now: Date,
+  isIt: boolean,
+  mode: 'charge' | 'discharge' = 'discharge',
+): string {
+  if (!Number.isFinite(hours) || hours > 48 || hours <= 0.02 || Number.isNaN(now.getTime())) {
+    return '';
+  }
+  const endDate = new Date(now.getTime() + Math.round(hours * 3600) * 1000);
+  const startDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const endDay = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate()).getTime();
+  const dayDiff = Math.round((endDay - startDay) / 86_400_000);
+  const hh = String(endDate.getHours()).padStart(2, '0');
+  const mm = String(endDate.getMinutes()).padStart(2, '0');
+
+  if (dayDiff <= 0) {
+    const prefix =
+      mode === 'charge' ? (isIt ? 'Piena' : 'Full') : isIt ? 'Fine' : 'End';
+    return `${prefix} ~${hh}:${mm}`;
+  }
+  if (dayDiff === 1) {
+    return `${isIt ? 'Domani' : 'Tomorrow'} ~${hh}:${mm}`;
+  }
+  return `+${dayDiff}${isIt ? 'g' : 'd'} ~${hh}:${mm}`;
+}
+
+interface BatteryForecastResult {
+  title: string;
+  main: string;
+  sub: string;
+}
+
+function parseAutonomySensorHours(
+  raw: string,
+  unitAttr: unknown,
+): { isHours: boolean; hours: number } {
+  const lower = raw.toLowerCase();
+  const hhmm = lower.match(/^(\d{1,3}):([0-5]\d)$/);
+  if (hhmm) {
+    return {
+      isHours: true,
+      hours: Number.parseInt(hhmm[1], 10) + Number.parseInt(hhmm[2], 10) / 60,
+    };
+  }
+
+  const normalized = lower.replace(',', '.');
+  const match = normalized.match(/^([+-]?\d+(?:\.\d+)?)\s*([a-z]*)$/);
+  if (!match) {
+    return { isHours: false, hours: 0 };
+  }
+  const num = Number.parseFloat(match[1]);
+  if (!Number.isFinite(num)) {
+    return { isHours: false, hours: 0 };
+  }
+
+  const suffix =
+    match[2] ||
+    (typeof unitAttr === 'string' ? unitAttr.trim().toLowerCase() : '');
+
+  if (
+    suffix === '' ||
+    suffix === 'h' ||
+    suffix === 'hr' ||
+    suffix === 'hrs' ||
+    suffix === 'hour' ||
+    suffix === 'hours' ||
+    suffix === 'ora' ||
+    suffix === 'ore'
+  ) {
+    return { isHours: true, hours: num };
+  }
+  if (
+    suffix === 'm' ||
+    suffix === 'min' ||
+    suffix === 'mins' ||
+    suffix === 'minute' ||
+    suffix === 'minutes' ||
+    suffix === 'minuto' ||
+    suffix === 'minuti'
+  ) {
+    return { isHours: true, hours: num / 60 };
+  }
+  if (
+    suffix === 's' ||
+    suffix === 'sec' ||
+    suffix === 'secs' ||
+    suffix === 'second' ||
+    suffix === 'seconds' ||
+    suffix === 'secondo' ||
+    suffix === 'secondi'
+  ) {
+    return { isHours: true, hours: num / 3600 };
+  }
+  if (
+    suffix === 'd' ||
+    suffix === 'day' ||
+    suffix === 'days' ||
+    suffix === 'g' ||
+    suffix === 'giorno' ||
+    suffix === 'giorni'
+  ) {
+    return { isHours: true, hours: num * 24 };
+  }
+
+  return { isHours: false, hours: 0 };
+}
+
+function computeCapacityForecast(
+  batteryMode: BatteryMode,
+  batterySocPercent: number | null,
+  battSigned: number,
+  capacityKwh: number,
+  minFlowWatts: number,
+  now: Date,
+  isIt: boolean,
+): BatteryForecastResult {
+  const defaultTitle = isIt ? 'AUTONOMIA' : 'AUTONOMY';
+  if (batterySocPercent === null) {
+    return {
+      title: defaultTitle,
+      main: '--',
+      sub: isIt ? 'In attesa dato' : 'Waiting data',
+    };
+  }
+
+  if (batteryMode === 'charge' && battSigned > minFlowWatts) {
+    const missingKwh = ((100 - batterySocPercent) / 100) * capacityKwh;
+    const hours = missingKwh / (battSigned / 1000);
+    if (hours <= 0.02) {
+      return {
+        title: isIt ? 'FINE CARICA' : 'FULL IN',
+        main: isIt ? 'Piena' : 'Full',
+        sub: '100%',
+      };
+    }
+    return {
+      title: isIt ? 'FINE CARICA' : 'FULL IN',
+      main: hours > 99 ? '> 99h' : formatHoursDuration(hours),
+      sub:
+        formatEndClock(hours, now, isIt, 'charge') ||
+        (isIt ? 'Carica attiva' : 'Charging'),
+    };
+  }
+
+  if (batteryMode === 'discharge' && Math.abs(battSigned) > minFlowWatts) {
+    const remainingKwh = (batterySocPercent / 100) * capacityKwh;
+    const hours = remainingKwh / (Math.abs(battSigned) / 1000);
+    if (hours <= 0.02) {
+      return {
+        title: defaultTitle,
+        main: '0m',
+        sub: isIt ? 'Batteria scarica' : 'Battery empty',
+      };
+    }
+    return {
+      title: defaultTitle,
+      main: hours > 99 ? '> 99h' : formatHoursDuration(hours),
+      sub:
+        formatEndClock(hours, now, isIt, 'discharge') ||
+        (isIt ? 'Consumo minimo' : 'Minimal load'),
+    };
+  }
+
+  return {
+    title: defaultTitle,
+    main: batterySocPercent >= 95 ? '> 24h' : '--',
+    sub: isIt ? 'Standby' : 'Standby',
+  };
+}
+
+function computeBatteryForecast(
+  hass: HomeAssistant | undefined,
+  config: NormalizedConfig,
+  isDemo: boolean,
+  batteryMode: BatteryMode,
+  batterySocPercent: number | null,
+  battSigned: number,
+  now: Date,
+): BatteryForecastResult {
+  const isIt = config.language === 'it';
+  const defaultTitle = isIt ? 'AUTONOMIA' : 'AUTONOMY';
+
+  if (isDemo) {
+    if (batteryMode === 'charge') {
+      const demoHours = 1.25;
+      return {
+        title: isIt ? 'FINE CARICA' : 'FULL IN',
+        main: formatHoursDuration(demoHours),
+        sub: formatEndClock(demoHours, now, isIt, 'charge') || (isIt ? 'Carica attiva' : 'Charging'),
+      };
+    }
+    if (batteryMode === 'discharge' && batterySocPercent !== null && Math.abs(battSigned) > 0) {
+      const demoHours = Math.min(48, ((batterySocPercent / 100) * 5000) / Math.abs(battSigned));
+      return {
+        title: defaultTitle,
+        main: formatHoursDuration(demoHours),
+        sub: formatEndClock(demoHours, now, isIt, 'discharge') || (isIt ? 'Modalità demo' : 'Demo mode'),
+      };
+    }
+    return {
+      title: defaultTitle,
+      main: '> 24h',
+      sub: 'Standby',
+    };
+  }
+
+  const autonomyEntityId = config.entities.battery_autonomy;
+  if (autonomyEntityId) {
+    const entity = hass?.states[autonomyEntityId];
+    const raw = entity?.state?.trim() ?? '';
+    const lower = raw.toLowerCase();
+
+    if (
+      !entity ||
+      !raw ||
+      lower === 'unavailable' ||
+      lower === 'unknown' ||
+      lower === 'none' ||
+      lower === 'nan'
+    ) {
+      if (config.battery_capacity_kwh > 0) {
+        return computeCapacityForecast(
+          batteryMode,
+          batterySocPercent,
+          battSigned,
+          config.battery_capacity_kwh,
+          config.min_flow_watts,
+          now,
+          isIt,
+        );
+      }
+      return {
+        title: defaultTitle,
+        main: '--',
+        sub:
+          batteryMode === 'charge'
+            ? isIt
+              ? 'Carica attiva'
+              : 'Charging'
+            : batteryMode === 'idle'
+              ? 'Standby'
+              : isIt
+                ? 'In attesa dato'
+                : 'Waiting data',
+      };
+    }
+
+    const parsed = parseAutonomySensorHours(raw, entity.attributes?.unit_of_measurement);
+    if (parsed.isHours) {
+      if (parsed.hours <= 0.02) {
+        if (batteryMode === 'charge') {
+          return {
+            title: defaultTitle,
+            main: isIt ? 'In carica' : 'Charging',
+            sub: isIt ? 'Carica attiva' : 'Charging',
+          };
+        }
+        return {
+          title: defaultTitle,
+          main: '0m',
+          sub: isIt ? 'Batteria scarica' : 'Battery empty',
+        };
+      }
+      if (parsed.hours > 99) {
+        return {
+          title: defaultTitle,
+          main: '> 99h',
+          sub:
+            batteryMode === 'charge'
+              ? isIt
+                ? 'Carica attiva'
+                : 'Charging'
+              : isIt
+                ? 'Consumo minimo'
+                : 'Minimal load',
+        };
+      }
+      return {
+        title: defaultTitle,
+        main: formatHoursDuration(parsed.hours),
+        sub:
+          batteryMode === 'charge'
+            ? isIt
+              ? 'Carica attiva'
+              : 'Charging'
+            : formatEndClock(parsed.hours, now, isIt, 'discharge') ||
+              (isIt ? 'Consumo minimo' : 'Minimal load'),
+      };
+    }
+
+    return {
+      title: defaultTitle,
+      main: raw,
+      sub:
+        batteryMode === 'charge'
+          ? isIt
+            ? 'Carica attiva'
+            : 'Charging'
+          : isIt
+            ? 'Previsione HA'
+            : 'HA forecast',
+    };
+  }
+
+  if (config.battery_capacity_kwh > 0) {
+    return computeCapacityForecast(
+      batteryMode,
+      batterySocPercent,
+      battSigned,
+      config.battery_capacity_kwh,
+      config.min_flow_watts,
+      now,
+      isIt,
+    );
+  }
+
+  return {
+    title: defaultTitle,
+    main: '--',
+    sub:
+      batteryMode === 'charge'
+        ? isIt
+          ? 'Carica attiva'
+          : 'Charging'
+        : batteryMode === 'idle'
+          ? 'Standby'
+          : isIt
+            ? 'Nessun sensore'
+            : 'No sensor',
+  };
+}
+
 export function computeFlowState(
   hass: HomeAssistant | undefined,
   config: NormalizedConfig,
   palette: FlowPalette,
+  now: Date = new Date(),
 ): ComputedFlowState {
   const isDemo = config.demo_mode || !hasAnyConfiguredEntity(config);
   const isIt = config.language === 'it';
@@ -852,7 +1236,21 @@ export function computeFlowState(
         ? isIt
           ? 'SCARICA'
           : 'DISCHARGE'
-        : 'IDLE';
+        : isIt
+          ? 'STANDBY'
+          : 'IDLE';
+
+  const batteryLow =
+    batterySocPercent !== null && batterySocPercent <= BATTERY_LOW_SOC_THRESHOLD;
+  const batteryForecast = computeBatteryForecast(
+    hass,
+    config,
+    isDemo,
+    batteryMode,
+    batterySocPercent,
+    battSigned,
+    now,
+  );
 
   const batteryPowerLabel =
     batterySignedWatts === null
@@ -896,6 +1294,10 @@ export function computeFlowState(
     batterySocLabel: formatPercent(batterySocPercent),
     batteryPowerLabel,
     batteryStateLabel,
+    batteryLow,
+    batteryForecastTitle: batteryForecast.title,
+    batteryForecastMain: batteryForecast.main,
+    batteryForecastSub: batteryForecast.sub,
     flows,
     activeTracks,
     homeMixSegments,
@@ -913,14 +1315,22 @@ export function buildLayoutPlan(
   config: NormalizedConfig,
   palette: FlowPalette,
   extraLoads: ComputedIndividualLoad[],
+  flowMeta?: Pick<ComputedFlowState, 'batteryMode' | 'batteryLow'>,
 ): LayoutPlan {
+  const isLowDischarge =
+    !config.nodes.battery.discharge_color &&
+    flowMeta?.batteryMode === 'discharge' &&
+    Boolean(flowMeta.batteryLow);
+
   const coreMeta: Record<CoreFlowSegmentKey, { trackColor: string; pillColor: string }> = {
     pv_home: { trackColor: palette.pvTrack, pillColor: palette.pv },
     pv_grid: { trackColor: palette.gridOutTrack, pillColor: palette.gridOut },
     pv_batt: { trackColor: palette.battChgTrack, pillColor: palette.battChg },
     grid_home: { trackColor: palette.gridInTrack, pillColor: palette.gridIn },
     grid_batt: { trackColor: palette.gridBattTrack, pillColor: palette.gridBattPill },
-    batt_home: { trackColor: palette.battDisTrack, pillColor: palette.battDis },
+    batt_home: isLowDischarge
+      ? { trackColor: palette.battLowTrack, pillColor: palette.battLow }
+      : { trackColor: palette.battDisTrack, pillColor: palette.battDis },
     home_losses: { trackColor: palette.lossesTrack, pillColor: palette.losses },
   };
 
@@ -968,6 +1378,7 @@ export function buildLayoutPlan(
   const extraY = config.show_battery ? 446 : 302;
   const viewBoxHeight = config.show_battery ? SVG_HEIGHT_EXTENDED : SVG_HEIGHT_BASE;
   const homeBottomY = CARD_BOXES.home.y + CARD_BOXES.home.height; // 264
+  const routeRightOfFullBattery = config.show_battery && config.battery_width === 452;
 
   if (count === 1) {
     const box: CardBoxGeometry = {
@@ -979,14 +1390,23 @@ export function buildLayoutPlan(
     };
     extraBoxes.push(box);
     const turnY = extraY - 19;
+    const points = routeRightOfFullBattery
+      ? [
+          { x: 466, y: 234 },
+          { x: 474, y: 234 },
+          { x: 474, y: turnY },
+          { x: 240, y: turnY },
+          { x: 240, y: extraY },
+        ]
+      : [
+          { x: 397, y: homeBottomY },
+          { x: 397, y: turnY },
+          { x: 240, y: turnY },
+          { x: 240, y: extraY },
+        ];
     segments.push({
       key: 'home_extra_0',
-      points: [
-        { x: 397, y: homeBottomY },
-        { x: 397, y: turnY },
-        { x: 240, y: turnY },
-        { x: 240, y: extraY },
-      ],
+      points,
       pillLong: 18,
       pillShort: 6,
       scale: 700,
@@ -1017,12 +1437,20 @@ export function buildLayoutPlan(
 
     segments.push({
       key: 'home_extra_0',
-      points: [
-        { x: 386, y: homeBottomY },
-        { x: 386, y: turnY0 },
-        { x: 122, y: turnY0 },
-        { x: 122, y: extraY },
-      ],
+      points: routeRightOfFullBattery
+        ? [
+            { x: 466, y: 224 },
+            { x: 473, y: 224 },
+            { x: 473, y: turnY0 },
+            { x: 122, y: turnY0 },
+            { x: 122, y: extraY },
+          ]
+        : [
+            { x: 386, y: homeBottomY },
+            { x: 386, y: turnY0 },
+            { x: 122, y: turnY0 },
+            { x: 122, y: extraY },
+          ],
       pillLong: 18,
       pillShort: 6,
       scale: 700,
@@ -1034,12 +1462,20 @@ export function buildLayoutPlan(
 
     segments.push({
       key: 'home_extra_1',
-      points: [
-        { x: 408, y: homeBottomY },
-        { x: 408, y: turnY1 },
-        { x: 358, y: turnY1 },
-        { x: 358, y: extraY },
-      ],
+      points: routeRightOfFullBattery
+        ? [
+            { x: 466, y: 244 },
+            { x: 476, y: 244 },
+            { x: 476, y: turnY1 },
+            { x: 358, y: turnY1 },
+            { x: 358, y: extraY },
+          ]
+        : [
+            { x: 408, y: homeBottomY },
+            { x: 408, y: turnY1 },
+            { x: 358, y: turnY1 },
+            { x: 358, y: extraY },
+          ],
       pillLong: 18,
       pillShort: 6,
       scale: 700,

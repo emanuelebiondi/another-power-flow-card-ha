@@ -12,6 +12,8 @@ import './editor';
 import {
   buildLayoutPlan,
   computeFlowState,
+  getBatteryBox,
+  mixHex,
   normalizeColor,
   normalizeConfig,
   pillRectAtPhase,
@@ -50,6 +52,9 @@ declare global {
 
 @customElement(CARD_TAG)
 export class AnotherPowerFlowCardHa extends LitElement {
+  private static _nextInstanceId = 1;
+  private readonly _instanceId = AnotherPowerFlowCardHa._nextInstanceId++;
+
   @property({ attribute: false }) public hass?: HomeAssistant;
   @state() private _normalizedConfig: NormalizedConfig = normalizeConfig(undefined);
   @state() private _prefersDark = true;
@@ -88,6 +93,7 @@ export class AnotherPowerFlowCardHa extends LitElement {
         grid_power: '',
         battery_soc: '',
         battery_power: '',
+        battery_autonomy: '',
         load_power: '',
         inverter_losses: '',
       },
@@ -657,165 +663,547 @@ export class AnotherPowerFlowCardHa extends LitElement {
     `;
   }
 
+  private _forecastMainFontSize(label: string, baseSize: number): number {
+    if (label.length >= 11) return baseSize - 5;
+    if (label.length >= 8) return baseSize - 3;
+    return baseSize;
+  }
+
+  private _compactBatteryFontSize(label: string, baseSize: number): number {
+    if (label.length >= 9) return baseSize - 3;
+    if (label.length >= 8) return baseSize - 1.5;
+    return baseSize;
+  }
+
+  private _resolveBatteryVisuals(palette: FlowPalette, flow: ComputedFlowState) {
+    const custom = this._normalizedConfig.nodes.battery;
+    const isCharge = flow.batteryMode === 'charge';
+    const isDischarge = flow.batteryMode === 'discharge';
+    const isLowDischarge = isDischarge && flow.batteryLow && !custom.discharge_color;
+
+    if (isCharge) {
+      return {
+        isCharge,
+        borderColor: palette.battChg,
+        borderWidth: 2,
+        iconColor: palette.battChg,
+        pillBg: palette.pillChgBg,
+        pillFg: palette.battChgText,
+        powerColor: palette.battChgPower,
+        subColor: palette.battChgText,
+        barColor: palette.battChg,
+        battTop: custom.color
+          ? palette.battChg
+          : palette.isLight
+            ? '#10B981'
+            : '#34D399',
+        battBot: custom.color
+          ? mixHex(palette.battChg, '#000000', 0.35)
+          : palette.isLight
+            ? '#047857'
+            : '#0F766E',
+        battShell: custom.color
+          ? palette.battChg
+          : palette.isLight
+            ? '#10B981'
+            : '#2DD4BF',
+      };
+    }
+
+    if (isLowDischarge) {
+      return {
+        isCharge: false,
+        borderColor: palette.battLow,
+        borderWidth: 2,
+        iconColor: palette.battLow,
+        pillBg: palette.pillLowBg,
+        pillFg: palette.battLowText,
+        powerColor: palette.battLowText,
+        subColor: palette.battLowText,
+        barColor: palette.battLow,
+        battTop: palette.isLight ? '#F59E0B' : '#FFB300',
+        battBot: '#B45309',
+        battShell: palette.battLow,
+      };
+    }
+
+    if (isDischarge) {
+      return {
+        isCharge: false,
+        borderColor: palette.battDis,
+        borderWidth: 2,
+        iconColor: palette.battDis,
+        pillBg: palette.pillDisBg,
+        pillFg: palette.battDis,
+        powerColor: palette.battDis,
+        subColor: palette.battDis,
+        barColor: palette.battDis,
+        battTop: custom.discharge_color
+          ? palette.battDis
+          : palette.isLight
+            ? '#06B6D4'
+            : '#49D3D1',
+        battBot: custom.discharge_color
+          ? mixHex(palette.battDis, '#000000', 0.35)
+          : palette.isLight
+            ? '#0E7490'
+            : '#16788A',
+        battShell: palette.battDis,
+      };
+    }
+
+    return {
+      isCharge: false,
+      borderColor: palette.cardBorder,
+      borderWidth: 1,
+      iconColor: palette.textMuted,
+      pillBg: palette.pillIdleBg,
+      pillFg: palette.textMuted,
+      powerColor: palette.textMuted,
+      subColor: palette.textMuted,
+      barColor: palette.battIdleBar,
+      battTop: flow.batteryLow
+        ? palette.isLight
+          ? '#F59E0B'
+          : '#FFB300'
+        : palette.isLight
+          ? '#0284C7'
+          : '#38BDF8',
+      battBot: flow.batteryLow
+        ? '#B45309'
+        : palette.isLight
+          ? '#0369A1'
+          : '#164E63',
+      battShell: palette.isLight ? '#94A3B8' : '#4A5B6E',
+    };
+  }
+
   private _renderBatteryCard(palette: FlowPalette, flow: ComputedFlowState) {
     if (!this._normalizedConfig.show_battery) {
       return svg``;
     }
-    const box = CARD_BOXES.battery;
-    const radius = Math.min(32, this._normalizedConfig.card_radius + 2);
+
+    const width = this._normalizedConfig.battery_width;
+    const box = getBatteryBox(width, this._normalizedConfig.card_radius);
     const e = this._normalizedConfig.entities;
     const socEntity = e.battery_soc || e.battery_power;
     const powerEntity = e.battery_power || e.battery_soc;
+    const autonomyEntity = e.battery_autonomy || powerEntity || socEntity;
     const mainEntity = powerEntity || socEntity;
     const interactive = Boolean(mainEntity);
     const custom = this._normalizedConfig.nodes.battery;
-    const icon = custom.icon || 'mdi:battery-high';
-
-    const isCharge = flow.batteryMode === 'charge';
-    const isDischarge = flow.batteryMode === 'discharge';
-
-    const borderColor = isCharge
-      ? palette.battChg
-      : isDischarge
-        ? palette.battDis
-        : palette.cardBorder;
-    const borderWidth = flow.batteryMode === 'idle' ? 1 : 2;
-    const iconColor = isCharge
-      ? palette.battChg
-      : isDischarge
-        ? palette.battDis
-        : palette.textMuted;
-    const pillBg = isCharge
-      ? palette.pillChgBg
-      : isDischarge
-        ? palette.pillDisBg
-        : palette.pillIdleBg;
-    const pillFg = isCharge
-      ? palette.battChgText
-      : isDischarge
-        ? palette.battDis
-        : palette.textMuted;
-    const powerColor = isCharge
-      ? palette.battChgPower
-      : isDischarge
-        ? palette.battDis
-        : palette.textMuted;
-    const barColor = isCharge
-      ? palette.battChg
-      : isDischarge
-        ? palette.battDis
-        : palette.battIdleBar;
-
+    const visuals = this._resolveBatteryVisuals(palette, flow);
     const showPill = this._normalizedConfig.show_status_pills;
-    const showBar = this._normalizedConfig.show_battery_bar;
-    const pillW = Math.max(54, flow.batteryStateLabel.length * 7 + 20);
-    const pillH = 20;
-    const pillX = box.x + box.width - 14 - pillW;
-    const pillY = box.y + 11;
-
     const soc = flow.batterySocPercent ?? 0;
-    const barTrackW = 140;
-    const fillW = soc > 0 ? Math.max(8, Math.round((barTrackW * soc) / 100)) : 0;
+
+    if (width === 168) {
+      const icon = custom.icon || 'mdi:battery-high';
+      const showBar = this._normalizedConfig.show_battery_bar;
+      const pillW = Math.max(54, flow.batteryStateLabel.length * 7 + 20);
+      const pillH = 20;
+      const pillX = box.x + box.width - 14 - pillW;
+      const pillY = box.y + 11;
+      const barTrackW = 140;
+      const fillW = soc > 0 ? Math.max(8, Math.round((barTrackW * soc) / 100)) : 0;
+
+      return svg`
+        <g
+          class=${interactive ? 'card-group clickable' : 'card-group'}
+          role=${interactive ? 'button' : 'img'}
+          tabindex=${interactive ? '0' : '-1'}
+          aria-label=${`${custom.name || 'Battery'}: ${flow.batterySocLabel}, ${flow.batteryPowerLabel} (${flow.batteryStateLabel})`}
+          @click=${interactive ? (ev: Event) => this._openMoreInfo(mainEntity, ev) : undefined}
+          @keydown=${interactive ? (ev: KeyboardEvent) => this._handleNodeKeydown(mainEntity, ev) : undefined}
+        >
+          <title>${`${custom.name || 'Battery'}: ${flow.batterySocLabel} (${flow.batteryPowerLabel})`}</title>
+          <rect
+            class="node-card"
+            x=${box.x}
+            y=${box.y}
+            width=${box.width}
+            height=${box.height}
+            rx=${box.radius}
+            fill=${palette.cardBg}
+            stroke=${visuals.borderColor}
+            stroke-width=${visuals.borderWidth}
+          />
+          ${renderMdiIcon(icon, box.x + 14, box.y + 11, 20, visuals.iconColor)}
+          ${custom.name && !showPill
+            ? svg`
+                <text
+                  class="card-title"
+                  x=${box.x + 39}
+                  y=${box.y + 21}
+                  fill=${palette.textMuted}
+                  font-size="11.5"
+                  dominant-baseline="central"
+                >${custom.name}</text>
+              `
+            : svg``}
+          ${showPill
+            ? svg`
+                <rect
+                  x=${pillX}
+                  y=${pillY}
+                  width=${pillW}
+                  height=${pillH}
+                  rx="10"
+                  fill=${visuals.pillBg}
+                />
+                <text
+                  class="pill-label"
+                  x=${pillX + pillW / 2}
+                  y=${pillY + pillH / 2 + 0.5}
+                  fill=${visuals.pillFg}
+                  font-size="10"
+                  text-anchor="middle"
+                  dominant-baseline="central"
+                >${flow.batteryStateLabel}</text>
+              `
+            : svg``}
+          <text
+            class=${socEntity ? 'card-value clickable-text' : 'card-value'}
+            x=${box.x + 14}
+            y=${showBar ? box.y + 56 : box.y + 62}
+            fill=${palette.textPrimary}
+            font-size="25"
+            text-anchor="start"
+            dominant-baseline="central"
+            @click=${socEntity ? (ev: Event) => this._openMoreInfo(socEntity, ev) : undefined}
+          >${flow.batterySocLabel}</text>
+          <text
+            class=${powerEntity ? 'card-value clickable-text' : 'card-value'}
+            x=${box.x + box.width - 14}
+            y=${showBar ? box.y + 57 : box.y + 63}
+            fill=${visuals.powerColor}
+            font-size=${this._valueFontSize(flow.batteryPowerLabel, 18)}
+            text-anchor="end"
+            dominant-baseline="central"
+            @click=${powerEntity ? (ev: Event) => this._openMoreInfo(powerEntity, ev) : undefined}
+          >${flow.batteryPowerLabel}</text>
+          ${showBar
+            ? svg`
+                <rect
+                  x=${box.x + 14}
+                  y=${box.y + 84}
+                  width=${barTrackW}
+                  height="8"
+                  rx="4"
+                  fill=${palette.barTrack}
+                />
+                ${fillW > 0
+                  ? svg`
+                      <rect
+                        x=${box.x + 14}
+                        y=${box.y + 84}
+                        width=${fillW}
+                        height="8"
+                        rx="4"
+                        fill=${visuals.barColor}
+                      />
+                    `
+                  : svg``}
+              `
+            : svg``}
+        </g>
+      `;
+    }
+
+    // Extended battery card (272 / 354 / 452)
+    const clipId = `apf-batt-clip-${this._instanceId}`;
+    const gradId = `apf-batt-grad-${this._instanceId}`;
+    const gX = box.x + 15;
+    const gY = box.y + 16;
+    const gW = 44;
+    const gH = 77;
+    const innerX = gX + 4;
+    const innerY = gY + 4;
+    const innerW = gW - 8;
+    const innerH = gH - 8;
+    const fillH = soc > 0 ? Math.max(6, Math.round((innerH * soc) / 100)) : 0;
+    const fillY = innerY + innerH - fillH;
+    const tickCol = palette.isLight ? '#FFFFFF' : '#0C1117';
+
+    const z2X = gX + gW + 14;
+    const divX =
+      width === 272 ? box.x + 165 : width === 354 ? box.x + 216 : box.x + 272;
+    const z3X = divX + 10;
+    const z3W = box.x + box.width - 12 - z3X;
+    const z3Cx = z3X + z3W / 2;
+
+    const isIt = this._normalizedConfig.language === 'it';
+    const battTitle = (custom.name || (isIt ? 'BATTERIA' : 'BATTERY')).toUpperCase();
+
+    const zone2Content =
+      width === 272
+        ? (() => {
+            const pillW = Math.max(58, flow.batteryStateLabel.length * 6.8 + 18);
+            return svg`
+              ${showPill
+                ? svg`
+                    <rect
+                      x=${z2X}
+                      y=${box.y + 14}
+                      width=${pillW}
+                      height="19"
+                      rx="9.5"
+                      fill=${visuals.pillBg}
+                    />
+                    <text
+                      class="pill-label"
+                      x=${z2X + pillW / 2}
+                      y=${box.y + 24}
+                      fill=${visuals.pillFg}
+                      font-size="9.5"
+                      text-anchor="middle"
+                      dominant-baseline="central"
+                    >${flow.batteryStateLabel}</text>
+                  `
+                : custom.name
+                  ? svg`
+                      <text
+                        class="card-title"
+                        x=${z2X}
+                        y=${box.y + 24}
+                        fill=${palette.textMuted}
+                        font-size=${this._titleFontSize(battTitle, divX - z2X - 8)}
+                        dominant-baseline="central"
+                      >${battTitle}</text>
+                    `
+                  : svg``}
+              <text
+                class=${socEntity ? 'card-value clickable-text' : 'card-value'}
+                x=${z2X}
+                y=${showPill || custom.name ? box.y + 53 : box.y + 39}
+                fill=${palette.textPrimary}
+                font-size="24"
+                dominant-baseline="central"
+                @click=${socEntity ? (ev: Event) => this._openMoreInfo(socEntity, ev) : undefined}
+              >${flow.batterySocLabel}</text>
+              <text
+                class=${powerEntity ? 'card-value clickable-text' : 'card-value'}
+                x=${z2X}
+                y=${showPill || custom.name ? box.y + 81 : box.y + 71}
+                fill=${visuals.powerColor}
+                font-size=${this._compactBatteryFontSize(flow.batteryPowerLabel, 16)}
+                dominant-baseline="central"
+                @click=${powerEntity ? (ev: Event) => this._openMoreInfo(powerEntity, ev) : undefined}
+              >${flow.batteryPowerLabel}</text>
+            `;
+          })()
+        : (() => {
+            const pillW = Math.max(62, flow.batteryStateLabel.length * 6.8 + 20);
+            const pillX = divX - 14 - pillW;
+            const titleAvailW = divX - z2X - (showPill ? pillW + 20 : 14);
+            const socSize = width === 354 && flow.batterySocLabel.length >= 4 ? 25 : 27;
+            const pwrSize = width === 354 ? this._compactBatteryFontSize(flow.batteryPowerLabel, 18) : 18;
+            return svg`
+              <text
+                class="card-title"
+                x=${z2X}
+                y=${box.y + 23}
+                fill=${palette.textMuted}
+                font-size=${this._titleFontSize(battTitle, titleAvailW)}
+                dominant-baseline="central"
+              >${battTitle}</text>
+              ${showPill
+                ? svg`
+                    <rect
+                      x=${pillX}
+                      y=${box.y + 13}
+                      width=${pillW}
+                      height="20"
+                      rx="10"
+                      fill=${visuals.pillBg}
+                    />
+                    <text
+                      class="pill-label"
+                      x=${pillX + pillW / 2}
+                      y=${box.y + 23.5}
+                      fill=${visuals.pillFg}
+                      font-size="10"
+                      text-anchor="middle"
+                      dominant-baseline="central"
+                    >${flow.batteryStateLabel}</text>
+                  `
+                : svg``}
+              <text
+                class=${socEntity ? 'card-value clickable-text' : 'card-value'}
+                x=${z2X}
+                y=${box.y + 66}
+                fill=${palette.textPrimary}
+                font-size=${socSize}
+                dominant-baseline="central"
+                @click=${socEntity ? (ev: Event) => this._openMoreInfo(socEntity, ev) : undefined}
+              >${flow.batterySocLabel}</text>
+              <text
+                class=${powerEntity ? 'card-value clickable-text' : 'card-value'}
+                x=${divX - 14}
+                y=${box.y + 67}
+                fill=${visuals.powerColor}
+                font-size=${pwrSize}
+                text-anchor="end"
+                dominant-baseline="central"
+                @click=${powerEntity ? (ev: Event) => this._openMoreInfo(powerEntity, ev) : undefined}
+              >${flow.batteryPowerLabel}</text>
+            `;
+          })();
+
+    const forecastMainSize = this._forecastMainFontSize(
+      flow.batteryForecastMain,
+      width === 272 ? 19 : 21,
+    );
+    const forecastSubSize =
+      width === 272 && flow.batteryForecastSub.length >= 13 ? 10.5 : 12;
 
     return svg`
       <g
         class=${interactive ? 'card-group clickable' : 'card-group'}
         role=${interactive ? 'button' : 'img'}
         tabindex=${interactive ? '0' : '-1'}
-        aria-label=${`${custom.name || 'Battery'}: ${flow.batterySocLabel}, ${flow.batteryPowerLabel} (${flow.batteryStateLabel})`}
+        aria-label=${`${battTitle}: ${flow.batterySocLabel}, ${flow.batteryPowerLabel}, ${flow.batteryForecastTitle} ${flow.batteryForecastMain}`}
         @click=${interactive ? (ev: Event) => this._openMoreInfo(mainEntity, ev) : undefined}
         @keydown=${interactive ? (ev: KeyboardEvent) => this._handleNodeKeydown(mainEntity, ev) : undefined}
       >
-        <title>${`${custom.name || 'Battery'}: ${flow.batterySocLabel} (${flow.batteryPowerLabel})`}</title>
+        <title>${`${battTitle}: ${flow.batterySocLabel} (${flow.batteryPowerLabel}) — ${flow.batteryForecastTitle}: ${flow.batteryForecastMain}${flow.batteryForecastSub ? ` (${flow.batteryForecastSub})` : ''}`}</title>
+        <defs>
+          <clipPath id=${clipId}>
+            <rect x=${innerX} y=${innerY} width=${innerW} height=${innerH} rx="7" />
+          </clipPath>
+          <linearGradient id=${gradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color=${visuals.battTop} />
+            <stop offset="100%" stop-color=${visuals.battBot} />
+          </linearGradient>
+        </defs>
+
         <rect
           class="node-card"
           x=${box.x}
           y=${box.y}
           width=${box.width}
           height=${box.height}
-          rx=${radius}
+          rx=${box.radius}
           fill=${palette.cardBg}
-          stroke=${borderColor}
-          stroke-width=${borderWidth}
+          stroke=${visuals.borderColor}
+          stroke-width=${visuals.borderWidth}
         />
-        ${renderMdiIcon(icon, box.x + 14, box.y + 11, 20, iconColor)}
-        ${custom.name && !showPill
+
+        <!-- Left: Stylized Vertical Battery with Ticks -->
+        <rect x=${gX + 13} y=${gY - 3} width="18" height="4" rx="2" fill=${visuals.battShell} />
+        <rect
+          x=${gX}
+          y=${gY}
+          width=${gW}
+          height=${gH}
+          rx="10"
+          fill=${palette.wellBg}
+          stroke=${visuals.battShell}
+          stroke-width="2"
+        />
+        <g clip-path=${`url(#${clipId})`}>
+          ${fillH > 0
+            ? svg`
+                <rect
+                  x=${innerX}
+                  y=${fillY}
+                  width=${innerW}
+                  height=${fillH}
+                  rx="5"
+                  fill=${`url(#${gradId})`}
+                />
+              `
+            : svg``}
+          <rect
+            x=${innerX + 3}
+            y=${innerY + innerH * 0.25}
+            width=${innerW - 6}
+            height="1.5"
+            fill=${tickCol}
+            opacity="0.45"
+          />
+          <rect
+            x=${innerX + 3}
+            y=${innerY + innerH * 0.5}
+            width=${innerW - 6}
+            height="1.5"
+            fill=${tickCol}
+            opacity="0.45"
+          />
+          <rect
+            x=${innerX + 3}
+            y=${innerY + innerH * 0.75}
+            width=${innerW - 6}
+            height="1.5"
+            fill=${tickCol}
+            opacity="0.45"
+          />
+          <rect
+            x=${innerX + 4}
+            y=${innerY + 6}
+            width="3.5"
+            height=${innerH - 12}
+            rx="1.75"
+            fill="#FFFFFF"
+            opacity=${palette.isLight ? '0.3' : '0.15'}
+          />
+        </g>
+        ${visuals.isCharge
           ? svg`
-              <text
-                class="card-title"
-                x=${box.x + 39}
-                y=${box.y + 21}
-                fill=${palette.textMuted}
-                font-size="11.5"
-                dominant-baseline="central"
-              >${custom.name}</text>
-            `
-          : svg``}
-        ${showPill
-          ? svg`
-              <rect
-                x=${pillX}
-                y=${pillY}
-                width=${pillW}
-                height=${pillH}
-                rx="10"
-                fill=${pillBg}
+              <circle
+                cx=${gX + gW / 2}
+                cy=${gY + gH / 2}
+                r="11"
+                fill=${palette.wellBg}
+                fill-opacity="0.88"
+                stroke=${visuals.battTop}
+                stroke-width="1.4"
               />
-              <text
-                class="pill-label"
-                x=${pillX + pillW / 2}
-                y=${pillY + pillH / 2 + 0.5}
-                fill=${pillFg}
-                font-size="10"
-                text-anchor="middle"
-                dominant-baseline="central"
-              >${flow.batteryStateLabel}</text>
+              ${renderMdiIcon('mdi:flash', gX + gW / 2 - 7, gY + gH / 2 - 7, 14, visuals.battTop)}
             `
           : svg``}
-        <text
-          class=${socEntity ? 'card-value clickable-text' : 'card-value'}
-          x=${box.x + 14}
-          y=${showBar ? box.y + 56 : box.y + 62}
-          fill=${palette.textPrimary}
-          font-size="25"
-          text-anchor="start"
-          dominant-baseline="central"
-          @click=${socEntity ? (ev: Event) => this._openMoreInfo(socEntity, ev) : undefined}
-        >${flow.batterySocLabel}</text>
-        <text
-          class=${powerEntity ? 'card-value clickable-text' : 'card-value'}
-          x=${box.x + box.width - 14}
-          y=${showBar ? box.y + 57 : box.y + 63}
-          fill=${powerColor}
-          font-size=${this._valueFontSize(flow.batteryPowerLabel, 18)}
-          text-anchor="end"
-          dominant-baseline="central"
-          @click=${powerEntity ? (ev: Event) => this._openMoreInfo(powerEntity, ev) : undefined}
-        >${flow.batteryPowerLabel}</text>
-        ${showBar
-          ? svg`
-              <rect
-                x=${box.x + 14}
-                y=${box.y + 84}
-                width=${barTrackW}
-                height="8"
-                rx="4"
-                fill=${palette.barTrack}
-              />
-              ${fillW > 0
-                ? svg`
-                    <rect
-                      x=${box.x + 14}
-                      y=${box.y + 84}
-                      width=${fillW}
-                      height="8"
-                      rx="4"
-                      fill=${barColor}
-                    />
-                  `
-                : svg``}
-            `
-          : svg``}
+
+        <!-- Middle: SOC + Power + Status -->
+        ${zone2Content}
+
+        <!-- Vertical Divider -->
+        <rect x=${divX} y=${box.y + 16} width="1" height="74" fill=${palette.cardBorder} />
+
+        <!-- Right: Autonomy / Forecast -->
+        <g
+          class=${autonomyEntity ? 'clickable-text' : ''}
+          @click=${autonomyEntity ? (ev: Event) => this._openMoreInfo(autonomyEntity, ev) : undefined}
+        >
+          <text
+            class="card-title"
+            x=${z3Cx}
+            y=${box.y + 24}
+            fill=${palette.textMuted}
+            font-size="10"
+            font-weight="700"
+            letter-spacing="0.5"
+            text-anchor="middle"
+            dominant-baseline="central"
+          >${flow.batteryForecastTitle}</text>
+          <text
+            class="card-value"
+            x=${z3Cx}
+            y=${box.y + 54}
+            fill=${palette.textPrimary}
+            font-size=${forecastMainSize}
+            text-anchor="middle"
+            dominant-baseline="central"
+          >${flow.batteryForecastMain}</text>
+          <text
+            class="card-value"
+            x=${z3Cx}
+            y=${box.y + 80}
+            fill=${visuals.subColor}
+            font-size=${forecastSubSize}
+            font-weight="600"
+            text-anchor="middle"
+            dominant-baseline="central"
+          >${flow.batteryForecastSub}</text>
+        </g>
       </g>
     `;
   }
@@ -974,7 +1362,7 @@ export class AnotherPowerFlowCardHa extends LitElement {
     const config = this._normalizedConfig;
     const palette = resolvePalette(this.hass, config, this._detectAutoDarkFallback());
     const flow = computeFlowState(this.hass, config, palette);
-    const plan = buildLayoutPlan(config, palette, flow.extraLoads);
+    const plan = buildLayoutPlan(config, palette, flow.extraLoads, flow);
 
     this._latestFlow = flow;
     this._latestSegments = plan.segments;

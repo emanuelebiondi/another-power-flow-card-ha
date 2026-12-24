@@ -1,6 +1,7 @@
 export type ThemeMode = 'auto' | 'dark' | 'light';
 export type PowerFormat = 'watts' | 'auto_kw' | 'kw';
 export type CardLanguage = 'it' | 'en';
+export type BatteryWidth = 168 | 272 | 354 | 452;
 export type ColorValue = string | [number, number, number];
 
 export type CoreFlowSegmentKey =
@@ -22,6 +23,7 @@ export interface EntitiesConfig {
   grid_power?: string;
   battery_soc?: string;
   battery_power?: string;
+  battery_autonomy?: string;
   load_power?: string;
   inverter_losses?: string;
 }
@@ -73,18 +75,22 @@ export interface AnotherPowerFlowCardConfig {
   grid_power?: string;
   battery_soc?: string;
   battery_power?: string;
+  battery_autonomy?: string;
   load_power?: string;
   inverter_losses?: string;
   pv_power_entity?: string;
   grid_power_entity?: string;
   battery_soc_entity?: string;
   battery_power_entity?: string;
+  battery_autonomy_entity?: string;
   load_power_entity?: string;
   inverter_losses_entity?: string;
   // Visibility & customization
   show_solar?: boolean;
   show_losses?: boolean;
   show_battery?: boolean;
+  battery_width?: BatteryWidth | 'compact' | 'centered' | 'left' | 'full' | '168' | '272' | '354' | '452';
+  battery_capacity_kwh?: number;
   show_home_mix_bar?: boolean;
   show_battery_bar?: boolean;
   show_status_pills?: boolean;
@@ -146,6 +152,8 @@ export interface NormalizedConfig {
   show_solar: boolean;
   show_losses: boolean;
   show_battery: boolean;
+  battery_width: BatteryWidth;
+  battery_capacity_kwh: number;
   show_home_mix_bar: boolean;
   show_battery_bar: boolean;
   show_status_pills: boolean;
@@ -228,6 +236,7 @@ export interface FlowPalette {
   textMuted: string;
   trackIdle: string;
   barTrack: string;
+  wellBg: string;
   pv: string;
   pvTrack: string;
   losses: string;
@@ -249,6 +258,10 @@ export interface FlowPalette {
   battDis: string;
   battDisTrack: string;
   pillDisBg: string;
+  battLow: string;
+  battLowText: string;
+  battLowTrack: string;
+  pillLowBg: string;
   battIdleBar: string;
   pillIdleBg: string;
 }
@@ -298,6 +311,10 @@ export interface ComputedFlowState {
   batterySocLabel: string;
   batteryPowerLabel: string;
   batteryStateLabel: string;
+  batteryLow: boolean;
+  batteryForecastTitle: string;
+  batteryForecastMain: string;
+  batteryForecastSub: string;
   flows: Record<FlowSegmentKey, number>;
   activeTracks: Record<FlowSegmentKey, boolean>;
   homeMixSegments: HomeMixBarSegment[];

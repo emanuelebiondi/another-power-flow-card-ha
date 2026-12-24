@@ -18,11 +18,13 @@ import {
   formatPercent,
   formatSignedWatts,
   formatWatts,
+  getBatteryBox,
   hasAnyConfiguredEntity,
   hexToRgbTuple,
   mixHex,
   normalizeColor,
   normalizeConfig,
+  parseBatteryWidth,
   parseEntityPercent,
   parseEntityWatts,
   pillRectAtPhase,
@@ -397,5 +399,146 @@ describe('theme palette & custom node colors', () => {
     const forcedDarkSurface = resolveOuterSurface(normalizeConfig({ theme: 'dark' }), DARK_PALETTE);
     expect(forcedDarkSurface.background).toBe('#1C1C1C');
     expect(forcedDarkSurface.haCardBackgroundOverride).toBe('#1C1C1C');
+  });
+});
+
+describe('battery widths, extra routing & autonomy forecast', () => {
+  it('normalizes all four battery widths and computes exact SVG boxes', () => {
+    expect(parseBatteryWidth(undefined)).toBe(168);
+    expect(parseBatteryWidth('compact')).toBe(168);
+    expect(parseBatteryWidth('centered')).toBe(272);
+    expect(parseBatteryWidth('272')).toBe(272);
+    expect(parseBatteryWidth('left')).toBe(354);
+    expect(parseBatteryWidth(354)).toBe(354);
+    expect(parseBatteryWidth('full')).toBe(452);
+    expect(parseBatteryWidth(452)).toBe(452);
+
+    expect(getBatteryBox(168)).toEqual({ x: 156, y: 302, width: 168, height: 106, radius: 22 });
+    expect(getBatteryBox(272)).toEqual({ x: 104, y: 302, width: 272, height: 106, radius: 22 });
+    expect(getBatteryBox(354)).toEqual({ x: 14, y: 302, width: 354, height: 106, radius: 22 });
+    expect(getBatteryBox(452)).toEqual({ x: 14, y: 302, width: 452, height: 106, radius: 22 });
+
+    const flat = normalizeConfig({
+      battery_autonomy_entity: 'sensor.batt_auton',
+      battery_width: 'left',
+      battery_capacity_kwh: 15,
+    });
+    expect(flat.entities.battery_autonomy).toBe('sensor.batt_auton');
+    expect(flat.battery_width).toBe(354);
+    expect(flat.battery_capacity_kwh).toBe(15);
+  });
+
+  it('routes extra loads around the right side only when battery_width is 452', () => {
+    const baseCfg = {
+      entities: {
+        pv_power: 'sensor.pv',
+        grid_power: 'sensor.grid',
+        battery_soc: 'sensor.soc',
+        battery_power: 'sensor.batt',
+        load_power: 'sensor.load',
+      },
+      individual: [
+        { entity: 'sensor.ev', name: 'EV' },
+        { entity: 'sensor.hp', name: 'HP' },
+      ],
+    };
+    const hass = makeHass({
+      'sensor.pv': { state: '3000' },
+      'sensor.grid': { state: '0' },
+      'sensor.soc': { state: '50' },
+      'sensor.batt': { state: '-500' },
+      'sensor.load': { state: '3500' },
+      'sensor.ev': { state: '2200' },
+      'sensor.hp': { state: '800' },
+    });
+
+    const cfg354 = normalizeConfig({ ...baseCfg, battery_width: 354 });
+    const flow354 = computeFlowState(hass, cfg354, DARK_PALETTE);
+    const plan354 = buildLayoutPlan(cfg354, DARK_PALETTE, flow354.extraLoads, flow354);
+    const extra0_354 = plan354.segments.find((s) => s.key === 'home_extra_0');
+    expect(extra0_354?.points[0]).toEqual({ x: 386, y: 264 });
+
+    const cfg452 = normalizeConfig({ ...baseCfg, battery_width: 452 });
+    const flow452 = computeFlowState(hass, cfg452, DARK_PALETTE);
+    const plan452 = buildLayoutPlan(cfg452, DARK_PALETTE, flow452.extraLoads, flow452);
+    const extra0_452 = plan452.segments.find((s) => s.key === 'home_extra_0');
+    const extra1_452 = plan452.segments.find((s) => s.key === 'home_extra_1');
+    expect(extra0_452?.points[0]).toEqual({ x: 466, y: 224 });
+    expect(extra0_452?.points[1]).toEqual({ x: 473, y: 224 });
+    expect(extra1_452?.points[0]).toEqual({ x: 466, y: 244 });
+    expect(extra1_452?.points[1]).toEqual({ x: 476, y: 244 });
+  });
+
+  it('computes autonomy forecast from sensor, capacity fallback, and low battery state', () => {
+    const fixedNow = new Date(2026, 11, 24, 14, 15, 0);
+    const cfg = normalizeConfig({
+      battery_width: 272,
+      entities: {
+        pv_power: 'sensor.pv',
+        grid_power: 'sensor.grid',
+        battery_soc: 'sensor.soc',
+        battery_power: 'sensor.batt',
+        battery_autonomy: 'sensor.auton',
+        load_power: 'sensor.load',
+      },
+    });
+
+    // Discharging with numeric hours sensor (6.67h = 6h 40m -> 14:15 + 6h40m = 20:55)
+    const hassDis = makeHass({
+      'sensor.pv': { state: '200' },
+      'sensor.grid': { state: '0' },
+      'sensor.soc': { state: '36' },
+      'sensor.batt': { state: '-500' },
+      'sensor.auton': { state: '6.67', unit: 'h' },
+      'sensor.load': { state: '700' },
+    });
+    const flowDis = computeFlowState(hassDis, cfg, DARK_PALETTE, fixedNow);
+    expect(flowDis.batteryLow).toBe(false);
+    expect(flowDis.batteryForecastTitle).toBe('AUTONOMIA');
+    expect(flowDis.batteryForecastMain).toBe('6h 40m');
+    expect(flowDis.batteryForecastSub).toBe('Fine ~20:55');
+
+    // Low battery discharge (SOC <= 20%) turns batt_home track amber
+    const hassLow = makeHass({
+      'sensor.pv': { state: '180' },
+      'sensor.grid': { state: '290' },
+      'sensor.soc': { state: '18' },
+      'sensor.batt': { state: '-420' },
+      'sensor.auton': { state: '42', unit: 'min' },
+      'sensor.load': { state: '890' },
+    });
+    const flowLow = computeFlowState(hassLow, cfg, DARK_PALETTE, fixedNow);
+    expect(flowLow.batteryLow).toBe(true);
+    expect(flowLow.batteryForecastMain).toBe('42m');
+    expect(flowLow.batteryForecastSub).toBe('Fine ~14:57');
+    const lowPlan = buildLayoutPlan(cfg, DARK_PALETTE, flowLow.extraLoads, flowLow);
+    const battHomeSeg = lowPlan.segments.find((s) => s.key === 'batt_home');
+    expect(battHomeSeg?.trackColor).toBe(DARK_PALETTE.battLowTrack);
+    expect(battHomeSeg?.pillColor).toBe(DARK_PALETTE.battLow);
+
+    // Capacity fallback without autonomy sensor (10 kWh, 80% SOC, +2000 W charge -> 2 kWh / 2 kW = 1h)
+    const capCfg = normalizeConfig({
+      language: 'en',
+      battery_width: 354,
+      battery_capacity_kwh: 10,
+      entities: {
+        pv_power: 'sensor.pv',
+        grid_power: 'sensor.grid',
+        battery_soc: 'sensor.soc',
+        battery_power: 'sensor.batt',
+        load_power: 'sensor.load',
+      },
+    });
+    const hassCapChg = makeHass({
+      'sensor.pv': { state: '3000' },
+      'sensor.grid': { state: '0' },
+      'sensor.soc': { state: '80' },
+      'sensor.batt': { state: '2000' },
+      'sensor.load': { state: '1000' },
+    });
+    const flowCap = computeFlowState(hassCapChg, capCfg, LIGHT_PALETTE, fixedNow);
+    expect(flowCap.batteryForecastTitle).toBe('FULL IN');
+    expect(flowCap.batteryForecastMain).toBe('1h');
+    expect(flowCap.batteryForecastSub).toBe('Full ~15:15');
   });
 });

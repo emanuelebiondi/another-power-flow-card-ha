@@ -2,6 +2,7 @@ import { LitElement, css, html, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import {
   DARK_PALETTE,
+  DEFAULT_BATTERY_WIDTH,
   DEFAULT_CARD_RADIUS,
   DEFAULT_EXTRA_LOADS,
   DEFAULT_GRID_IMPORT_THRESHOLD_WATTS,
@@ -10,7 +11,7 @@ import {
   EDITOR_TAG,
   LIGHT_PALETTE,
 } from './constants';
-import { normalizeColor, normalizeConfig } from './flow';
+import { normalizeColor, normalizeConfig, parseBatteryWidth } from './flow';
 import type {
   AnotherPowerFlowCardConfig,
   CardLanguage,
@@ -27,11 +28,14 @@ interface MainEntitiesFormData {
   grid_power?: string;
   battery_soc?: string;
   battery_power?: string;
+  battery_autonomy?: string;
   load_power?: string;
   inverter_losses?: string;
   show_solar?: boolean;
   show_losses?: boolean;
   show_battery?: boolean;
+  battery_width?: string;
+  battery_capacity_kwh?: number;
 }
 
 interface ExtraLoadFormData {
@@ -89,11 +93,14 @@ const LABELS_IT: Record<string, string> = {
   grid_power: 'Sensore Potenza Rete',
   battery_soc: 'Sensore Batteria SOC (%)',
   battery_power: 'Sensore Potenza Batteria',
+  battery_autonomy: 'Sensore Autonomia Batteria (opzionale)',
   load_power: 'Sensore Carico Casa',
   inverter_losses: 'Sensore Perdite Inverter (opzionale)',
   show_solar: 'Mostra riquadro Solare',
   show_losses: 'Mostra riquadro Perdite',
   show_battery: 'Mostra riquadro Batteria',
+  battery_width: 'Larghezza riquadro Batteria',
+  battery_capacity_kwh: 'Capacità batteria (kWh, stima senza sensore)',
   entity: 'Sensore potenza carico',
   name: 'Titolo riquadro',
   icon: 'Icona MDI',
@@ -139,11 +146,14 @@ const LABELS_EN: Record<string, string> = {
   grid_power: 'Grid Power Entity',
   battery_soc: 'Battery SOC Entity (%)',
   battery_power: 'Battery Power Entity',
+  battery_autonomy: 'Battery Autonomy Entity (optional)',
   load_power: 'Home Load Power Entity',
   inverter_losses: 'Inverter Losses Entity (optional)',
   show_solar: 'Show Solar Tile',
   show_losses: 'Show Losses Tile',
   show_battery: 'Show Battery Tile',
+  battery_width: 'Battery Tile Width',
+  battery_capacity_kwh: 'Battery Capacity (kWh, fallback estimate)',
   entity: 'Load Power Entity',
   name: 'Tile Title',
   icon: 'MDI Icon',
@@ -322,21 +332,29 @@ export class AnotherPowerFlowCardEditor extends LitElement {
       grid_power: norm.entities.grid_power || undefined,
       battery_soc: norm.entities.battery_soc || undefined,
       battery_power: norm.entities.battery_power || undefined,
+      battery_autonomy: norm.entities.battery_autonomy || undefined,
       load_power: norm.entities.load_power || undefined,
       inverter_losses: norm.entities.inverter_losses || undefined,
       show_solar: norm.show_solar,
       show_losses: norm.show_losses,
       show_battery: norm.show_battery,
+      battery_width: String(norm.battery_width),
+      battery_capacity_kwh: norm.battery_capacity_kwh,
     };
   }
 
   private _mainEntitiesSchema() {
+    const it = this._isItalian();
     const entitySel = { entity: { domain: ['sensor', 'input_number', 'number'] } };
+    const autonomySel = {
+      entity: { domain: ['sensor', 'input_number', 'number', 'input_text'] },
+    };
     return [
       { name: 'pv_power', selector: entitySel },
       { name: 'grid_power', selector: entitySel },
       { name: 'battery_soc', selector: entitySel },
       { name: 'battery_power', selector: entitySel },
+      { name: 'battery_autonomy', selector: autonomySel },
       { name: 'load_power', selector: entitySel },
       { name: 'inverter_losses', selector: entitySel },
       {
@@ -346,6 +364,32 @@ export class AnotherPowerFlowCardEditor extends LitElement {
           { name: 'show_solar', selector: { boolean: {} } },
           { name: 'show_losses', selector: { boolean: {} } },
           { name: 'show_battery', selector: { boolean: {} } },
+        ],
+      },
+      {
+        type: 'grid',
+        name: '',
+        schema: [
+          {
+            name: 'battery_width',
+            selector: {
+              select: {
+                mode: 'dropdown',
+                options: [
+                  { value: '168', label: it ? 'Compatta (168px)' : 'Compact (168px)' },
+                  { value: '272', label: it ? 'Centrata (272px)' : 'Centered (272px)' },
+                  { value: '354', label: it ? 'Allineata SX (354px)' : 'Left-aligned (354px)' },
+                  { value: '452', label: it ? 'Piena (452px)' : 'Full width (452px)' },
+                ],
+              },
+            },
+          },
+          {
+            name: 'battery_capacity_kwh',
+            selector: {
+              number: { min: 0, max: 200, step: 0.5, mode: 'box', unit_of_measurement: 'kWh' },
+            },
+          },
         ],
       },
     ];
@@ -359,6 +403,7 @@ export class AnotherPowerFlowCardEditor extends LitElement {
       'grid_power',
       'battery_soc',
       'battery_power',
+      'battery_autonomy',
       'load_power',
       'inverter_losses',
     ];
@@ -373,12 +418,14 @@ export class AnotherPowerFlowCardEditor extends LitElement {
     delete next.grid_power;
     delete next.battery_soc;
     delete next.battery_power;
+    delete next.battery_autonomy;
     delete next.load_power;
     delete next.inverter_losses;
     delete next.pv_power_entity;
     delete next.grid_power_entity;
     delete next.battery_soc_entity;
     delete next.battery_power_entity;
+    delete next.battery_autonomy_entity;
     delete next.load_power_entity;
     delete next.inverter_losses_entity;
 
@@ -390,6 +437,23 @@ export class AnotherPowerFlowCardEditor extends LitElement {
 
     if (data.show_battery === false) next.show_battery = false;
     else delete next.show_battery;
+
+    const width = parseBatteryWidth(data.battery_width);
+    if (width !== DEFAULT_BATTERY_WIDTH) {
+      next.battery_width = width;
+    } else {
+      delete next.battery_width;
+    }
+
+    if (
+      typeof data.battery_capacity_kwh === 'number' &&
+      Number.isFinite(data.battery_capacity_kwh) &&
+      data.battery_capacity_kwh > 0
+    ) {
+      next.battery_capacity_kwh = data.battery_capacity_kwh;
+    } else {
+      delete next.battery_capacity_kwh;
+    }
 
     this._emitConfig(next);
   }
@@ -1163,6 +1227,7 @@ export class AnotherPowerFlowCardEditor extends LitElement {
       'grid_power',
       'battery_soc',
       'battery_power',
+      'battery_autonomy',
       'load_power',
       'inverter_losses',
     ];
@@ -1189,6 +1254,39 @@ export class AnotherPowerFlowCardEditor extends LitElement {
                 </label>
               `,
             )}
+            <div class="row-2">
+              <label class="field">
+                <span>${this._computeLabel({ name: 'battery_width' })}</span>
+                <select
+                  .value=${mainData.battery_width ?? '168'}
+                  @change=${(e: Event) =>
+                    this._onMainEntitiesChanged({
+                      ...mainData,
+                      battery_width: (e.target as HTMLSelectElement).value,
+                    })}
+                >
+                  <option value="168">${it ? 'Compatta (168px)' : 'Compact (168px)'}</option>
+                  <option value="272">${it ? 'Centrata (272px)' : 'Centered (272px)'}</option>
+                  <option value="354">${it ? 'Allineata SX (354px)' : 'Left-aligned (354px)'}</option>
+                  <option value="452">${it ? 'Piena (452px)' : 'Full width (452px)'}</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>${this._computeLabel({ name: 'battery_capacity_kwh' })}</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="200"
+                  step="0.5"
+                  .value=${String(mainData.battery_capacity_kwh ?? 0)}
+                  @change=${(e: Event) =>
+                    this._onMainEntitiesChanged({
+                      ...mainData,
+                      battery_capacity_kwh: Number((e.target as HTMLInputElement).value) || 0,
+                    })}
+                />
+              </label>
+            </div>
           </div>
         </details>
 

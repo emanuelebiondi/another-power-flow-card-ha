@@ -1,4 +1,5 @@
 import type {
+  BatteryWidth,
   CardBoxGeometry,
   CoreFlowSegmentKey,
   FlowPalette,
@@ -7,7 +8,7 @@ import type {
 
 export const CARD_TAG = 'another-power-flow-card-ha';
 export const EDITOR_TAG = 'another-power-flow-card-ha-editor';
-export const CARD_VERSION = '2.1.0';
+export const CARD_VERSION = '2.2.0';
 
 export const SVG_WIDTH = 480;
 export const SVG_HEIGHT_BASE = 422;
@@ -18,6 +19,8 @@ export const DEFAULT_GRID_IMPORT_THRESHOLD_WATTS = 100;
 export const INVERTER_DEADBAND_WATTS = 5;
 export const DEFAULT_CARD_RADIUS = 20;
 export const DEFAULT_OUTER_RADIUS = 20;
+export const DEFAULT_BATTERY_WIDTH: BatteryWidth = 168;
+export const BATTERY_LOW_SOC_THRESHOLD = 20;
 
 // animations.yml runs at 60ms interval with step clamped [1..6] px per tick
 export const ESP32_TICK_SECONDS = 0.06;
@@ -51,6 +54,13 @@ export const CARD_BOXES: Record<'pv' | 'losses' | 'grid' | 'home' | 'battery', C
   grid: { x: 14, y: 158, width: 138, height: 106, radius: 20 },
   home: { x: 328, y: 158, width: 138, height: 106, radius: 20 },
   battery: { x: 156, y: 302, width: 168, height: 106, radius: 22 },
+};
+
+export const BATTERY_BOX_BY_WIDTH: Record<BatteryWidth, CardBoxGeometry> = {
+  168: { x: 156, y: 302, width: 168, height: 106, radius: 22 },
+  272: { x: 104, y: 302, width: 272, height: 106, radius: 22 },
+  354: { x: 14, y: 302, width: 354, height: 106, radius: 22 },
+  452: { x: 14, y: 302, width: 452, height: 106, radius: 22 },
 };
 
 export const CORE_SEGMENT_GEOMETRIES: readonly Omit<
@@ -167,6 +177,7 @@ export const DARK_PALETTE: FlowPalette = {
   textMuted: '#9B9B9B',
   trackIdle: '#2F2F2F',
   barTrack: '#2F2F2F',
+  wellBg: '#0C1117',
   pv: '#F59E0B',
   pvTrack: '#5B3D0E',
   losses: '#A3E635',
@@ -188,6 +199,10 @@ export const DARK_PALETTE: FlowPalette = {
   battDis: '#22D3EE',
   battDisTrack: '#0E4A5A',
   pillDisBg: '#103538',
+  battLow: '#F59E0B',
+  battLowText: '#FFB300',
+  battLowTrack: '#5B3D0E',
+  pillLowBg: '#2D2314',
   battIdleBar: '#38BDF8',
   pillIdleBg: '#2E2E2E',
 };
@@ -201,6 +216,7 @@ export const LIGHT_PALETTE: FlowPalette = {
   textMuted: '#64748B',
   trackIdle: '#E2E8F0',
   barTrack: '#E2E8F0',
+  wellBg: '#E2E8F0',
   pv: '#D97706',
   pvTrack: '#FCD34D',
   losses: '#65A30D',
@@ -222,6 +238,10 @@ export const LIGHT_PALETTE: FlowPalette = {
   battDis: '#0891B2',
   battDisTrack: '#67E8F9',
   pillDisBg: '#CFFAFE',
+  battLow: '#D97706',
+  battLowText: '#B45309',
+  battLowTrack: '#FDE68A',
+  pillLowBg: '#FEF3C7',
   battIdleBar: '#0284C7',
   pillIdleBg: '#E2E8F0',
 };

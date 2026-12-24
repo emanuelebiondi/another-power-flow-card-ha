@@ -117,6 +117,7 @@
         grid_power: 'sensor.inverter_grid_l1_power',
         battery_soc: 'sensor.inverter_battery_scale_remapped',
         battery_power: 'sensor.inverter_battery_power',
+        battery_autonomy: 'sensor.batteria_ore_autonomia_previste',
         load_power: 'sensor.inverter_load_power',
         inverter_losses: 'sensor.inverter_power_losses',
       };
@@ -129,6 +130,7 @@
           'sensor.inverter_grid_l1_power': { entity_id: 'sensor.inverter_grid_l1_power', state: '-1340', attributes: { unit_of_measurement: 'W' } },
           'sensor.inverter_battery_scale_remapped': { entity_id: 'sensor.inverter_battery_scale_remapped', state: '82', attributes: { unit_of_measurement: '%' } },
           'sensor.inverter_battery_power': { entity_id: 'sensor.inverter_battery_power', state: '1245', attributes: { unit_of_measurement: 'W' } },
+          'sensor.batteria_ore_autonomia_previste': { entity_id: 'sensor.batteria_ore_autonomia_previste', state: '8.5', attributes: { unit_of_measurement: 'h' } },
           'sensor.inverter_load_power': { entity_id: 'sensor.inverter_load_power', state: '780', attributes: { unit_of_measurement: 'W' } },
           'sensor.inverter_power_losses': { entity_id: 'sensor.inverter_power_losses', state: '55', attributes: { unit_of_measurement: 'W' } },
         },
@@ -142,6 +144,7 @@
           'sensor.inverter_grid_l1_power': { entity_id: 'sensor.inverter_grid_l1_power', state: '390', attributes: { unit_of_measurement: 'W' } },
           'sensor.inverter_battery_scale_remapped': { entity_id: 'sensor.inverter_battery_scale_remapped', state: '64', attributes: { unit_of_measurement: '%' } },
           'sensor.inverter_battery_power': { entity_id: 'sensor.inverter_battery_power', state: '-780', attributes: { unit_of_measurement: 'W' } },
+          'sensor.batteria_ore_autonomia_previste': { entity_id: 'sensor.batteria_ore_autonomia_previste', state: '6.67', attributes: { unit_of_measurement: 'h' } },
           'sensor.inverter_load_power': { entity_id: 'sensor.inverter_load_power', state: '3820', attributes: { unit_of_measurement: 'W' } },
           'sensor.inverter_power_losses': { entity_id: 'sensor.inverter_power_losses', state: '62', attributes: { unit_of_measurement: 'W' } },
           'sensor.wallbox_power': { entity_id: 'sensor.wallbox_power', state: '2200', attributes: { unit_of_measurement: 'W' } },
@@ -150,11 +153,11 @@
       };
 
       const c1 = document.getElementById('card-dark-day');
-      c1.setConfig({ type: 'custom:another-power-flow-card-ha', entities: baseEntities, theme: 'dark' });
+      c1.setConfig({ type: 'custom:another-power-flow-card-ha', entities: baseEntities, theme: 'dark', battery_width: 272 });
       c1.hass = dayHass(true);
 
       const c2 = document.getElementById('card-light-day');
-      c2.setConfig({ type: 'custom:another-power-flow-card-ha', entities: baseEntities, theme: 'light' });
+      c2.setConfig({ type: 'custom:another-power-flow-card-ha', entities: baseEntities, theme: 'light', battery_width: 452 });
       c2.hass = dayHass(false);
 
       const c3 = document.getElementById('card-dark-extra');
@@ -162,6 +165,7 @@
         type: 'custom:another-power-flow-card-ha',
         entities: baseEntities,
         theme: 'dark',
+        battery_width: 354,
         individual: [
           {
             entity: 'sensor.wallbox_power',

@@ -59,7 +59,7 @@ Custom Lovelace card per Home Assistant costruita in **TypeScript + Lit + Rollup
 
 Aggiungi la card dalla plancia (**+ Aggiungi scheda → Another Power Flow Card**). L'editor visuale integrato è diviso in 6 sezioni espandibili:
 
-1. **Entità principali e nodi attivi**: seleziona i sensori di Solare, Rete, Batteria (`%` e `W`), Casa, Perdite inverter (opzionale) e attiva/disattiva i nodi `Solare`, `Perdite`, `Batteria`.
+1. **Entità principali e nodi attivi**: seleziona i sensori di Solare, Rete, Batteria (`%`, `W` e opzionale `battery_autonomy`), Casa, Perdite inverter (opzionale), attiva/disattiva i nodi `Solare`, `Perdite`, `Batteria`, scegli la larghezza batteria (`Compatta 168px`, `Centrata 272px`, `Allineata SX 354px`, `Piena 452px`) e l'eventuale capacità in `kWh` per il calcolo automatico della previsione.
 2. **Carico Extra 1 (es. Auto / Wallbox)**: imposta sensore potenza, titolo, icona MDI, colore RGB, eventuale entità secondaria (es. temperatura o kWh), potenza massima della barra (`max_power`), soglia di attivazione e opzioni `show_zero`, `show_home_percent`, `subtract_from_home`, `invert_sign`.
 3. **Carico Extra 2 (es. Pompa di Calore)**: stesse opzioni complete per il secondo carico.
 4. **Personalizzazione Nodi**: cambia titolo, icona MDI e colori (inclusi colori separati per Immissione Rete e Scarica Batteria) di ogni nodo base.
@@ -149,9 +149,12 @@ card_radius: 18
 | `entities.grid_power` | `string` | `""` | Sensore potenza rete (`> 0` prelievo, `< 0` immissione). |
 | `entities.battery_soc` | `string` | `""` | Sensore carica residua batteria (`%`). |
 | `entities.battery_power` | `string` | `""` | Sensore potenza batteria (`> 0` carica, `< 0` scarica). |
+| `entities.battery_autonomy` | `string` | `""` | Sensore opzionale autonomia/previsione batteria (ore, minuti, `HH:MM` o testo). |
 | `entities.load_power` | `string` | `""` | Sensore consumo casa. |
 | `entities.inverter_losses` | `string` | `""` | Sensore opzionale perdite inverter. |
 | `show_solar` / `show_losses` / `show_battery` | `boolean` | `true` | Mostra o nasconde i relativi nodi e tracce. |
+| `battery_width` | `168 \| 272 \| 354 \| 452` | `168` | Larghezza riquadro batteria: Compatta (`168`), Centrata (`272`), Allineata SX (`354`) o Piena (`452`) con batteria stilizzata a tacche e previsione autonomia. |
+| `battery_capacity_kwh` | `number` | `0` | Capacità batteria in `kWh` usata per stimare autonomia/fine carica se `battery_autonomy` non è configurato. |
 | `show_home_mix_bar` / `show_battery_bar` / `show_status_pills` | `boolean` | `true` | Mostra o nasconde barre interne e pillole di stato. |
 | `theme` | `'auto' \| 'dark' \| 'light'` | `'auto'` | `'auto'` segue il tema di Home Assistant. |
 | `language` | `'it' \| 'en'` | `'it'` | Lingua delle etichette predefinite (`SOLARE`/`RETE`/`CASA` vs `SOLAR`/`GRID`/`HOME`). |
